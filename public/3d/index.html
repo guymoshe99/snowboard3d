@@ -477,27 +477,36 @@ function calib(){if(tilt.raw){tilt.g0=tilt.raw[0];tilt.b0=tilt.raw[1];tilt.edge=
 async function tiltOn(){try{if(typeof DeviceOrientationEvent==='undefined')throw 0;if(DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){msg('לא אושרה גישה לחיישן ההטיה');return}}
   addEventListener('deviceorientation',onTilt);tilt.on=true;$('tTilt').textContent='כיול';msg('החזיקו את הטלפון שטוח, כמו לוח. מכיילים…',3);setTimeout(calib,1200)}catch(e){msg('אין חיישן הטיה במכשיר הזה')}}
 $('tTilt').onclick=()=>tilt.on?calib():tiltOn();
-function fall(why){S.fall=3.2;S.falls++;S.v.multiplyScalar(.15);msg('נפלת! '+why,3.2);say('נפלת. '+why);for(let n=0;n<40;n++)W.emit(S.p.x,S.p.y+.4,S.p.z,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.55)}
-// coach: on-screen + spoken cues, throttled
+function fall(why){S.fall=3.2;S.falls++;S.v.multiplyScalar(.15);msg('נפלת! '+why,3.2);if(/נתפס/.test(why))voice('fall','נפלת. '+why);else say('נפלת. '+why);for(let n=0;n<40;n++)W.emit(S.p.x,S.p.y+.4,S.p.z,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.55)}
+// coach: recorded Hebrew instructor voice (ElevenLabs via Higgsfield), browser voice as fallback
+const VO={intro:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_76056dca-db69-40de-bdab-fb6dfeb66ff6.mp3',stance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_df32d01b-3e8f-4812-b36a-e4ca81929173.mp3',balance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105150_6d6eb794-a912-4166-b708-62f1d413e4d8.mp3',onefoot:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_fd2f3aae-cc33-4ceb-bd8a-106517edc027.mp3',heel:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_220a4d0d-c290-427a-a2b5-19be5322df77.mp3',toe:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_2061a0c3-4772-461c-bc40-393fb6ead443.mp3',leaf:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_84009d11-f21b-4185-97b1-c0e27ff6fe28.mp3',good:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_72c702a9-5ba4-478f-b715-8ee279f2c08c.mp3',knees:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_6bb552f5-b44b-4054-bd5c-e66e0d49c916.mp3',catchtoe:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_5c49881b-e213-4c9f-9474-d82acf54e60a.mp3',fall:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_2ec45a8a-c587-4add-bdb4-fe6bb0ada921.mp3',done:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_f13fdf7a-7a55-4d12-97ad-b04eff1df960.mp3'};
+const voEl={};let voNow=null;
+function voice(k,fallback){if(typeof muted!=='undefined'&&muted)return;const u=VO[k];if(!u){if(fallback)say(fallback);return}
+  try{speechSynthesis.cancel()}catch(e){}if(voNow){voNow.pause();voNow.currentTime=0}
+  const a=voEl[k]||(voEl[k]=new Audio(u));voNow=a;a.currentTime=0;a.play().catch(()=>{if(fallback)say(fallback)})}
+function voPreload(){for(const k in VO)if(!voEl[k]){const a=new Audio(VO[k]);a.preload='auto';voEl[k]=a}}
 let lastCoach=0;
 function say(t){if(typeof muted!=='undefined'&&muted)return;try{const u=new SpeechSynthesisUtterance(t.replace(/!/g,'.'));u.lang='he-IL';u.rate=1.05;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
-function coach(t,kind){const now=performance.now();if(S.fall||now-lastCoach<(kind==='warn'?2600:7000))return;lastCoach=now;msg(t,1.8);say(t)}
+function coach(t,kind,k){const now=performance.now();if(S.fall||now-lastCoach<(kind==='warn'?2600:7000))return;lastCoach=now;msg(t,1.8);if(k)voice(k,t);else say(t)}
 // board trainer: the movements first, standing still, like a first lesson
 const DRILLS=[
-  {id:'cal',t:'עמדו במרכז הלוח, ברכיים כפופות, לוח ישר',need:1.5,ok:()=>true,tiltOnly:1},
-  {id:'toe',t:'עכשיו עלו על הבהונות',need:.5,ok:()=>tilt.raw&&Math.abs(tilt.raw[0]-tilt.g0)>7,tiltOnly:1},
-  {id:'flat',t:'לוח ישר. עמדו מאוזנים 5 שניות',need:5,ok:e=>Math.abs(e)<5},
-  {id:'heel',t:'קצה עקב: הרימו קצת את הבהונות והחזיקו',need:5,ok:e=>e<=-8&&e>=-25},
-  {id:'toe2',t:'קצה בהונות: הרימו קצת את העקבים והחזיקו',need:5,ok:e=>e>=8&&e<=25},
-  {id:'leaf',t:'עלה נושר: לאט מעקב לבהונות וחזרה, שלוש פעמים',need:6,ok:null}];
+  {id:'stance',t:'איזו רגל קדימה? דמיינו שדוחפים אתכם מאחור',need:7,ok:()=>true,a:'stance'},
+  {id:'cal',t:'עמדו במרכז הקרש, רגליים ברוחב הכתפיים, ברכיים כפופות',need:6,ok:()=>true,tiltOnly:1,a:'intro'},
+  {id:'toe',t:'קצה בהונות: הרימו קצת את העקבים',need:.5,ok:()=>tilt.raw&&Math.abs(tilt.raw[0]-tilt.g0)>7,tiltOnly:1,a:'toe'},
+  {id:'flat',t:'לוח ישר. עמדו מאוזנים 5 שניות',need:5,ok:e=>Math.abs(e)<5,a:'balance'},
+  {id:'onefoot',t:'עמדו רק על הרגל הקדמית, כמו בתור למעלית',need:5,ok:e=>Math.abs(e)<9&&Math.abs(S.edgeRate||0)<60,a:'onefoot'},
+  {id:'heel',t:'קצה עקב: הרימו קצת את הבהונות והחזיקו',need:5,ok:e=>e<=-8&&e>=-25,a:'heel'},
+  {id:'toe2',t:'קצה בהונות: הרימו קצת את העקבים והחזיקו',need:5,ok:e=>e>=8&&e<=25,a:'toe'},
+  {id:'leaf',t:'עלה נושר: לאט מעקב לבהונות וחזרה, שלוש פעמים',need:6,ok:null,a:'leaf'}];
 let DI=0,dT=0,leafN=0,leafSide=0;
-function drillStart(){S.drill=true;DI=0;dT=0;leafN=0;leafSide=0;S.v.set(0,0);$('drill').style.display='block';drillShow()}
-function drillShow(){const d=DRILLS[DI];if(d.tiltOnly&&!tilt.on){DI++;return drillShow()}$('dT').textContent=`תרגיל ${DI+1} מתוך ${DRILLS.length}`;$('dP').textContent=d.t;say(d.t);dT=0}
+function drillStart(){voPreload();S.drill=true;DI=0;dT=0;leafN=0;leafSide=0;S.v.set(0,0);$('drill').style.display='block';drillShow()}
+function drillShow(){const d=DRILLS[DI];if(d.tiltOnly&&!tilt.on){DI++;return drillShow()}$('dT').textContent=`תרגיל ${DI+1} מתוך ${DRILLS.length}`;$('dP').textContent=d.t;voice(d.a,d.t);dT=0}
 function drillTick(dt){const d=DRILLS[DI],e=S.edge||0;let good;
   if(d.id==='leaf'){const side=e<-8?-1:e>8?1:0;if(side&&side!==leafSide){if(Math.abs(S.edgeRate||0)>160){coach('לאט יותר במעבר','warn');leafSide=side}else{leafSide=side;leafN++}}good=true;dT=leafN;$('dB').style.width=Math.min(100,leafN/6*100)+'%';if(leafN>=6)return drillNext();return}
   good=d.ok(e);dT=good?dT+dt:Math.max(0,dT-dt*2);$('dB').style.width=Math.min(100,dT/d.need*100)+'%';
   if(dT>=d.need){if(d.id==='cal')calib();if(d.id==='toe'){tilt.toe=Math.sign(tilt.raw[0]-tilt.g0)||1;try{localStorage.setItem('kol-toe',tilt.toe)}catch(e){}}drillNext()}}
-function drillNext(){DI++;if(DI>=DRILLS.length){S.drill=false;$('drill').style.display='none';msg('מעולה! עכשיו גולשים. זכרו: כשמחליקים לצד, הקצה העליון למעלה',4);say('מעולה. עכשיו גולשים');return}drillShow()}
+function drillNext(){DI++;if(DI>=DRILLS.length){S.drill=false;$('drill').style.display='none';msg('כל הכבוד! עכשיו גולשים בקולרסקי. זכרו: כשמחליקים לצד, הקצה שמול ההר למעלה',5);voice('done','כל הכבוד');return}
+  const prev=DRILLS[DI-1];if(prev&&prev.id!=='stance'&&prev.id!=='cal'){voice('good','יפה מאוד');$('dP').textContent='יפה מאוד!';setTimeout(drillShow,1600)}else drillShow()}
 $('tDrill').onclick=drillStart;$('dSkip').onclick=()=>drillNext();
 // audio: wind + edge scrape
 let AC=null,wind,scrape,muted=false;
@@ -543,11 +552,11 @@ function step(dt){
     // sliding toward the toe side needs the heel edge up-tilted, and vice versa; otherwise the leading edge digs in
     const catchToe=vs>slide&&edge>-2, catchHeel=vs<-slide&&edge<2;
     S.catchT=(catchToe||catchHeel)?(S.catchT||0)+dt:0;
-    if(vs>slide*.55&&edge>-4||vs<-slide*.55&&edge<4)coach(vs>0?'עקבים! הרימו את הבהונות':'בהונות! הרימו את העקבים','warn');
+    if(vs>slide*.55&&edge>-4||vs<-slide*.55&&edge<4)coach(vs>0?'עקבים! הרימו את הבהונות':'בהונות! הרימו את העקבים','warn',vs>0?'catchtoe':null);
     if(S.catchT>.15){fall(catchToe?'נתפס קצה הבהונות. כשמחליקים לכיוון הבהונות, עומדים על העקבים':'נתפס קצה העקב. כשמחליקים לכיוון העקבים, עומדים על הבהונות');return}
     if(ae>(kid?58:50)){fall('הטיתם את הלוח יותר מדי, הלוח ברח');return}
     if(Math.abs(nose)>(kid?42:34)){fall('איבדתם איזון קדימה או אחורה. המשקל באמצע');return}
-    if(ae<4&&sp>8)coach('הלוח שטוח ומהיר. תעלו על קצה','tip');
+    if(ae<4&&sp>8)coach('הלוח שטוח ומהיר. תעלו על קצה','tip');else if(sp>6&&Math.random()<dt*.05)coach('תכופפו ברכיים','tip','knees');
     S.v.set(vl*fx+vs*fz,vl*fz-vs*fx)}
   else S.v.set(vl*fx+vs*fz,vl*fz-vs*fx);
   S.p.x+=S.v.x*dt;S.p.z+=S.v.y*dt;
