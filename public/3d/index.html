@@ -456,7 +456,9 @@ function reset(){placeAt(Math.min(8,route.length-5));S.t=0;S.run=false;S.done=fa
 const startGame=()=>{$('load').style.display='none';$('speed').style.display='block';$('info').style.display='grid';$('mapbox').style.display='block';$('tools').style.display='flex';$('gauge').style.display='block';
   if(matchMedia('(pointer:coarse)').matches){$('touch').style.display='flex';$('speed').style.bottom='110px'}S.paused=false;audioOn();};
 let started=false;
-$('start').onclick=()=>{if(!started){started=true;reset()}startGame()};
+const COACH=new URLSearchParams(location.search).get('mode')==='coach';let coachGo=COACH;
+if(COACH)$('start').textContent='מתחילים שיעור';
+$('start').onclick=()=>{if(!started){started=true;reset()}startGame();if(coachGo){coachGo=false;setTimeout(drillStart,300)}};
 addEventListener('keydown',e=>{keys[e.code]=1;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(!started)return;
   if(e.code==='KeyC')S.cam^=1;if(e.code==='KeyL')tryLift();if(e.code==='KeyP')pause(!S.paused);if(e.code==='KeyR')toGate()});
 addEventListener('keyup',e=>keys[e.code]=0);

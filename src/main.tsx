@@ -1,10 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { SnowGame } from "@/components/game/SnowGame";
+import { Home } from "./Home";
 import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <SnowGame />
+    <Home />
   </StrictMode>,
 );
