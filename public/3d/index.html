@@ -66,6 +66,13 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #mapbox{left:14px;bottom:14px;padding:6px;display:none}
 #mini{display:block;width:210px;height:210px;border-radius:11px}
 #msg{top:16px;left:50%;transform:translateX(-50%);padding:10px 20px;font-weight:700;font-size:18px;display:none;text-align:center;max-width:88vw}
+#gauge{left:50%;bottom:104px;transform:translateX(-50%);width:min(420px,80vw);padding:8px 14px;display:none}
+#gauge .gl{display:flex;justify-content:space-between;font-size:12px;opacity:.85;margin-bottom:4px}
+#gTrack{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,#3a8dff 0,#3a8dff 30%,#e8eef5 42%,#e8eef5 58%,#ff7a2b 70%,#ff7a2b 100%)}
+#gDot{position:absolute;top:50%;left:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+#drill{top:50%;left:50%;transform:translate(-50%,-50%);width:min(460px,88vw);padding:20px;text-align:center;display:none;z-index:6}
+#drill p{font-size:24px;font-weight:800;margin:6px 0 14px}#drill .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.25);overflow:hidden;margin-bottom:12px}#drill .bar i{display:block;height:100%;width:0;background:#37d67a}
+#drill button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);font-size:14px;padding:6px 14px;min-height:36px}
 #count{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:min(30vw,220px);font-weight:900;text-shadow:0 10px 50px rgba(0,0,0,.4);pointer-events:none}
 #tools{top:14px;left:14px;display:none;gap:6px;padding:6px;flex-wrap:wrap;max-width:50vw}
 #tools button{background:transparent;color:#fff;font-size:14px;padding:6px 10px;min-height:36px}
@@ -84,8 +91,10 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <div id="info" class="glass"><span>גובה</span><b id="hAlt">–</b><span>עד הסיום</span><b id="hLeft">–</b><span>זמן</span><b id="hTime">0:00</b><span>שערים</span><b id="hGates">0</b><span>נפילות</span><b id="hFalls">0</b></div>
 <div id="mapbox" class="glass"><canvas id="mini" width="420" height="420"></canvas></div>
 <div id="msg" class="glass"></div>
+<div id="gauge" class="glass"><div class="gl"><span>עקב</span><span>קצה</span><span>בהונות</span></div><div id="gTrack"><i id="gDot"></i></div></div>
+<div id="drill" class="glass"><small id="dT"></small><p id="dP"></p><div class="bar"><i id="dB"></i></div><button id="dSkip">דלג</button></div>
 <div id="count"></div>
-<div id="tools" class="glass"><button id="tCam">מצלמה</button><button id="tStart">להתחלה</button><button id="tLift">מעלית</button><button id="tSnd">קול</button><button id="tTilt">הטיה</button><button id="tPause">עצירה</button></div>
+<div id="tools" class="glass"><button id="tCam">מצלמה</button><button id="tStart">להתחלה</button><button id="tLift">מעלית</button><button id="tSnd">קול</button><button id="tTilt">הטיה</button><button id="tDrill">מאמן</button><button id="tPause">עצירה</button></div>
 <div id="touch"><div><button id="bL" aria-label="שמאלה">◀</button><button id="bR" aria-label="ימינה">▶</button></div><div><button id="bBrake" aria-label="בלימה">■</button><button id="bJump" aria-label="קפיצה">▲</button></div></div>
 <div id="fin" class="glass"><h2>סיימתם את קולרסקי</h2><div class="stats"><div><b id="fT">0:00</b>זמן</div><div><b id="fS">0</b>שיא קמ״ש</div><div><b id="fG">0</b>שערים</div></div><p id="fF" style="margin:0 0 12px"></p><button id="again">עוד פעם</button></div>
 <div id="attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Terrain: AWS Terrain Tiles</div>
@@ -444,7 +453,7 @@ function placeAt(k){k=clamp(k,0,route.length-4);const a=route[k],b=route[k+3];S.
 function msg(t,sec=2.5){$('msg').textContent=t;$('msg').style.display=t?'block':'none';S.msgT=t?sec:0}
 function countdown(){S.lock=1;S.cnt=3.2}
 function reset(){placeAt(Math.min(8,route.length-5));S.t=0;S.run=false;S.done=false;S.top=0;S.gate=-1;S.falls=0;S.fall=0;gates.forEach(g=>{g.done=false});$('fin').style.display='none';countdown()}
-const startGame=()=>{$('load').style.display='none';$('speed').style.display='block';$('info').style.display='grid';$('mapbox').style.display='block';$('tools').style.display='flex';
+const startGame=()=>{$('load').style.display='none';$('speed').style.display='block';$('info').style.display='grid';$('mapbox').style.display='block';$('tools').style.display='flex';$('gauge').style.display='block';
   if(matchMedia('(pointer:coarse)').matches){$('touch').style.display='flex';$('speed').style.bottom='110px'}S.paused=false;audioOn();};
 let started=false;
 $('start').onclick=()=>{if(!started){started=true;reset()}startGame()};
@@ -461,13 +470,35 @@ function tryLift(){if(S.ride)return;let best=null,bd=45;for(const l of lifts){co
   if(!best){msg('אין תחנת מעלית קרובה');return}S.ride={l:best,u:0};S.v.set(0,0);msg('עולים ב-'+best.name,3)}
 
 // tilt control: phone flat like a board (long side = board). gamma = toe/heel edge, beta = nose/tail
-const tilt={on:false,g0:0,b0:0,edge:0,nose:0,last:0,rate:0,raw:null};
+let TOE=1;try{TOE=+localStorage.getItem('kol-toe')||1}catch(e){}
+const tilt={on:false,g0:0,b0:0,edge:0,nose:0,last:0,rate:0,raw:null,toe:TOE};
 function onTilt(e){if(e.gamma==null)return;tilt.raw=[e.gamma,e.beta];const ed=e.gamma-tilt.g0,now=performance.now(),dtt=Math.max(.016,(now-tilt.last)/1000);tilt.rate=tilt.rate*.6+((ed-tilt.edge)/dtt)*.4;tilt.last=now;tilt.edge=ed;tilt.nose=e.beta-tilt.b0}
 function calib(){if(tilt.raw){tilt.g0=tilt.raw[0];tilt.b0=tilt.raw[1];tilt.edge=tilt.nose=tilt.rate=0;msg('כויל. הטלפון ישר = הלוח שטוח',2)}}
 async function tiltOn(){try{if(typeof DeviceOrientationEvent==='undefined')throw 0;if(DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){msg('לא אושרה גישה לחיישן ההטיה');return}}
   addEventListener('deviceorientation',onTilt);tilt.on=true;$('tTilt').textContent='כיול';msg('החזיקו את הטלפון שטוח, כמו לוח. מכיילים…',3);setTimeout(calib,1200)}catch(e){msg('אין חיישן הטיה במכשיר הזה')}}
 $('tTilt').onclick=()=>tilt.on?calib():tiltOn();
-function fall(why){S.fall=2.2;S.falls++;S.v.multiplyScalar(.15);msg('נפלת! '+why,2.2);for(let n=0;n<40;n++)W.emit(S.p.x,S.p.y+.4,S.p.z,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.55)}
+function fall(why){S.fall=3.2;S.falls++;S.v.multiplyScalar(.15);msg('נפלת! '+why,3.2);say('נפלת. '+why);for(let n=0;n<40;n++)W.emit(S.p.x,S.p.y+.4,S.p.z,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.55)}
+// coach: on-screen + spoken cues, throttled
+let lastCoach=0;
+function say(t){if(typeof muted!=='undefined'&&muted)return;try{const u=new SpeechSynthesisUtterance(t.replace(/!/g,'.'));u.lang='he-IL';u.rate=1.05;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+function coach(t,kind){const now=performance.now();if(S.fall||now-lastCoach<(kind==='warn'?2600:7000))return;lastCoach=now;msg(t,1.8);say(t)}
+// board trainer: the movements first, standing still, like a first lesson
+const DRILLS=[
+  {id:'cal',t:'עמדו במרכז הלוח, ברכיים כפופות, לוח ישר',need:1.5,ok:()=>true,tiltOnly:1},
+  {id:'toe',t:'עכשיו עלו על הבהונות',need:.5,ok:()=>tilt.raw&&Math.abs(tilt.raw[0]-tilt.g0)>7,tiltOnly:1},
+  {id:'flat',t:'לוח ישר. עמדו מאוזנים 5 שניות',need:5,ok:e=>Math.abs(e)<5},
+  {id:'heel',t:'קצה עקב: הרימו קצת את הבהונות והחזיקו',need:5,ok:e=>e<=-8&&e>=-25},
+  {id:'toe2',t:'קצה בהונות: הרימו קצת את העקבים והחזיקו',need:5,ok:e=>e>=8&&e<=25},
+  {id:'leaf',t:'עלה נושר: לאט מעקב לבהונות וחזרה, שלוש פעמים',need:6,ok:null}];
+let DI=0,dT=0,leafN=0,leafSide=0;
+function drillStart(){S.drill=true;DI=0;dT=0;leafN=0;leafSide=0;S.v.set(0,0);$('drill').style.display='block';drillShow()}
+function drillShow(){const d=DRILLS[DI];if(d.tiltOnly&&!tilt.on){DI++;return drillShow()}$('dT').textContent=`תרגיל ${DI+1} מתוך ${DRILLS.length}`;$('dP').textContent=d.t;say(d.t);dT=0}
+function drillTick(dt){const d=DRILLS[DI],e=S.edge||0;let good;
+  if(d.id==='leaf'){const side=e<-8?-1:e>8?1:0;if(side&&side!==leafSide){if(Math.abs(S.edgeRate||0)>160){coach('לאט יותר במעבר','warn');leafSide=side}else{leafSide=side;leafN++}}good=true;dT=leafN;$('dB').style.width=Math.min(100,leafN/6*100)+'%';if(leafN>=6)return drillNext();return}
+  good=d.ok(e);dT=good?dT+dt:Math.max(0,dT-dt*2);$('dB').style.width=Math.min(100,dT/d.need*100)+'%';
+  if(dT>=d.need){if(d.id==='cal')calib();if(d.id==='toe'){tilt.toe=Math.sign(tilt.raw[0]-tilt.g0)||1;try{localStorage.setItem('kol-toe',tilt.toe)}catch(e){}}drillNext()}}
+function drillNext(){DI++;if(DI>=DRILLS.length){S.drill=false;$('drill').style.display='none';msg('מעולה! עכשיו גולשים. זכרו: כשמחליקים לצד, הקצה העליון למעלה',4);say('מעולה. עכשיו גולשים');return}drillShow()}
+$('tDrill').onclick=drillStart;$('dSkip').onclick=()=>drillNext();
 // audio: wind + edge scrape
 let AC=null,wind,scrape,muted=false;
 function audioOn(){if(AC||muted)return;try{AC=new AudioContext();const buf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate),d=buf.getChannelData(0);let last=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=last*3.5+w*.15}
@@ -475,26 +506,51 @@ function audioOn(){if(AC||muted)return;try{AC=new AudioContext();const buf=AC.cr
   wind=mk('lowpass',500,.7);scrape=mk('bandpass',2600,1.2)}catch(e){}}
 $('tSnd').onclick=()=>{muted=!muted;if(AC)AC[muted?'suspend':'resume']();else audioOn();$('tSnd').textContent=muted?'קול כבוי':'קול'};
 
+function readEdge(dt){let edge,nose=0;
+  if(tilt.on){edge=tilt.edge*tilt.toe;nose=tilt.nose}
+  else{const tgt=(((keys.ArrowRight||keys.KeyD||touch.r)?1:0)-((keys.ArrowLeft||keys.KeyA||touch.l)?1:0))*16+((keys.ArrowDown||keys.KeyS||touch.b)?-24:0);S.kEdge=(S.kEdge||0)+(tgt-(S.kEdge||0))*Math.min(1,3.5*dt);edge=S.kEdge}
+  S.edgeRate=((edge-(S.edge||0))/Math.max(dt,1e-3))*.3+(S.edgeRate||0)*.7;S.edge=edge;return[edge,nose]}
 function step(dt){
   const g=9.81;
+  if(S.drill){readEdge(dt);drillTick(dt);S.p.y=hAt(S.p.x,S.p.z);return}
   if(S.ride){const l=S.ride.l;S.ride.u+=dt*16/l.L;const u=Math.min(1,S.ride.u),c=l.curve.getPointAt(u),t=l.curve.getTangentAt(u);S.p.set(c.x,c.y-2.2,c.z);S.psi=Math.atan2(t.x,t.z)+Math.PI/2;
     if(u>=1){const a=l.topP,d=new THREE.Vector2(t.x,t.z).normalize();S.p.set(a[0]+d.x*16,0,a[1]+d.y*16);S.p.y=hAt(S.p.x,S.p.z);S.psi=Math.atan2(-d.x,-d.y);S.ride=null;W.lb();nearest(true);msg('למעלה! גולשים')}return}
   if(S.lock){S.p.y=hAt(S.p.x,S.p.z);return}
   if(S.fall){S.fall-=dt;S.v.multiplyScalar(1-Math.min(1,4*dt));S.p.x+=S.v.x*dt;S.p.z+=S.v.y*dt;S.p.y=hAt(S.p.x,S.p.z);
     if(S.fall<=0){S.fall=0;const a=route[Math.min(route.length-1,S.k)],b=route[Math.min(route.length-1,S.k+4)];S.psi=Math.atan2(b[0]-a[0],b[1]-a[1]);msg('קמים וממשיכים',1.5)}return}
-  let steer=((keys.ArrowLeft||keys.KeyA||touch.l)?1:0)-((keys.ArrowRight||keys.KeyD||touch.r)?1:0),brake=keys.ArrowDown||keys.KeyS||touch.b;const push=keys.ArrowUp||keys.KeyW;
-  if(tilt.on){steer=clamp(-tilt.edge/20,-1,1);if(Math.abs(tilt.edge)<3)steer=0;if(Math.abs(tilt.edge)>26)brake=true;
-    const kid=mode==='kids',sp0=S.v.length();
-    if(!S.air){if(Math.abs(tilt.edge)>(kid?58:48))fall('הטית את הלוח יותר מדי');else if(Math.abs(tilt.nose)>(kid?42:34))fall(tilt.nose>0?'נשענת יותר מדי אחורה':'נשענת יותר מדי קדימה');else if(sp0>5&&Math.abs(tilt.rate)>(kid?320:230))fall('החלפת קצה מהר מדי');if(S.fall)return}}
+  // ===== snow physics driven by the board's edge angle (deg, + toe, - heel) =====
+  const push=keys.ArrowUp||keys.KeyW;
+  const[edge,nose]=readEdge(dt);
   if(keys.Space){keys.Space=0;jump()}
   const x=S.p.x,z=S.p.z,e=1.2,hx=(hAt(x+e,z)-hAt(x-e,z))/(2*e),hz=(hAt(x,z+e)-hAt(x,z-e))/(2*e),d2=1+hx*hx+hz*hz;
-  let sp=S.v.length();S.turn=steer*(sp<1.5?2.3:1.75);S.psi+=S.turn*dt;
+  let sp=S.v.length();
+  const er=clamp(edge,-60,60)*Math.PI/180,ae=Math.abs(edge);
+  // sidecut steering: a tilted board turns toward the low edge, more with speed; slow riders can pivot
+  const Rsc=7.5,carve=sp*Math.sin(er)/Rsc,pivot=clamp(edge/25,-1,1)*(sp<3?1.6:0.5);
+  S.turn=clamp(carve+pivot,-2.6,2.6);S.psi+=S.turn*dt;
   const fx=Math.sin(S.psi),fz=Math.cos(S.psi);
   if(!S.air){S.v.x+=-g*hx/d2*dt;S.v.y+=-g*hz/d2*dt}
   let vl=S.v.x*fx+S.v.y*fz,vs=S.v.x*fz-S.v.y*fx;S.slip=0;
-  if(!S.air){const grip=brake?2.6:7.5,k=1-Math.exp(-grip*dt),moved=Math.abs(vs)*k;S.slip=moved/dt;vs-=vs*k;vl+=Math.sign(vl||1)*moved*(brake?.1:.78);
-    let fr=.042*g+.0026*vl*vl;if(brake)fr+=.55*g;if(sp>cap())fr+=(sp-cap())*3;vl-=Math.sign(vl)*Math.min(Math.abs(vl),fr*dt);if(push&&Math.abs(vl)<4)vl+=2.2*dt;if(vl<0&&sp<3)vl*=1-Math.min(1,3*dt)}
-  S.v.set(vl*fx+vs*fz,vl*fz-vs*fx);S.p.x+=S.v.x*dt;S.p.z+=S.v.y*dt;
+  let brake=false;
+  if(!S.air){
+    // grip comes from the edge: a flat base slides sideways, an engaged edge holds
+    const grip=clamp(ae/12,.08,1)*9,k=1-Math.exp(-grip*dt),moved=Math.abs(vs)*k;S.slip=moved/dt;vs-=vs*k;
+    const carving=ae>9&&Math.abs(vs)<1.2;vl+=Math.sign(vl||1)*moved*(carving?.8:.12);brake=!carving&&S.slip>1.5;
+    let fr=.04*g+.0026*vl*vl;if(sp>cap())fr+=(sp-cap())*3;vl-=Math.sign(vl)*Math.min(Math.abs(vl),fr*dt);
+    if(push&&Math.abs(vl)<4)vl+=2.2*dt;if(vl<0&&sp<3)vl*=1-Math.min(1,3*dt);
+    // ===== the classic beginner falls =====
+    const kid=mode==='kids',slide=kid?2.0:1.5;
+    // sliding toward the toe side needs the heel edge up-tilted, and vice versa; otherwise the leading edge digs in
+    const catchToe=vs>slide&&edge>-2, catchHeel=vs<-slide&&edge<2;
+    S.catchT=(catchToe||catchHeel)?(S.catchT||0)+dt:0;
+    if(vs>slide*.55&&edge>-4||vs<-slide*.55&&edge<4)coach(vs>0?'עקבים! הרימו את הבהונות':'בהונות! הרימו את העקבים','warn');
+    if(S.catchT>.15){fall(catchToe?'נתפס קצה הבהונות. כשמחליקים לכיוון הבהונות, עומדים על העקבים':'נתפס קצה העקב. כשמחליקים לכיוון העקבים, עומדים על הבהונות');return}
+    if(ae>(kid?58:50)){fall('הטיתם את הלוח יותר מדי, הלוח ברח');return}
+    if(Math.abs(nose)>(kid?42:34)){fall('איבדתם איזון קדימה או אחורה. המשקל באמצע');return}
+    if(ae<4&&sp>8)coach('הלוח שטוח ומהיר. תעלו על קצה','tip');
+    S.v.set(vl*fx+vs*fz,vl*fz-vs*fx)}
+  else S.v.set(vl*fx+vs*fz,vl*fz-vs*fx);
+  S.p.x+=S.v.x*dt;S.p.z+=S.v.y*dt;
   const gh=hAt(S.p.x,S.p.z);
   if(S.air){S.vy-=g*dt;S.p.y+=S.vy*dt;if(S.p.y<=gh){S.land=clamp(-S.vy/8,0,1);if(S.land>.25)for(let n=0;n<26;n++)W.emit(S.p.x,gh+.1,S.p.z,(Math.random()-.5)*4,Math.random()*2.5,(Math.random()-.5)*4,.5);S.p.y=gh;S.air=false;S.vy=0}}
   else{const vyT=(gh-S.p.y)/dt;if(sp>9&&vyT<S.gy-9.81*dt*2.2&&S.gy>-3){S.air=true;S.vy=S.gy;S.p.y+=S.gy*dt}else{S.p.y=gh;S.gy=vyT}}
@@ -519,7 +575,7 @@ function frame(){
     if(S.k>=route.length-4&&off<40){S.done=true;$('fT').textContent=fmt(S.t);$('fS').textContent=Math.round(S.top*3.6);$('fG').textContent=gates.filter(g=>g.done).length+'/'+gates.length;$('fF').textContent=S.falls?`נפילות: ${S.falls}`:'בלי אף נפילה!';$('fin').style.display='block'}}
   // rider pose
   const e=1;nrm.set(-(hAt(S.p.x+e,S.p.z)-hAt(S.p.x-e,S.p.z))/(2*e),1,-(hAt(S.p.x,S.p.z+e)-hAt(S.p.x,S.p.z-e))/(2*e)).normalize();
-  const tLean=S.fall?(S.lean>=0?1.25:-1.25):tilt.on?clamp(-tilt.edge*Math.PI/180*.9,-.9,.9):clamp(-S.turn*Math.min(1,sp/9)*.42,-.6,.6);S.lean+=(tLean-S.lean)*Math.min(1,7*dt);
+  const tLean=S.fall?(S.lean>=0?1.25:-1.25):clamp(-(S.edge||0)*Math.PI/180*.9,-.9,.9);S.lean+=(tLean-S.lean)*Math.min(1,7*dt);
   const tC=S.ride?.6:S.air?.15:clamp(.28+sp/40+Math.abs(S.lean)*.6+(keys.ArrowDown||touch.b?.25:0),0,.95)+S.land*.5;S.crouch+=(tC-S.crouch)*Math.min(1,8*dt);S.land*=Math.exp(-5*dt);
   W.rider.position.copy(S.p);qa.setFromUnitVectors(W.UP||new THREE.Vector3(0,1,0),S.air||S.ride?new THREE.Vector3(0,1,0):nrm);qy.setFromAxisAngle(new THREE.Vector3(0,1,0),S.psi);ql.setFromAxisAngle(new THREE.Vector3(0,0,1),S.lean);
   W.rider.quaternion.copy(qa).multiply(qy).multiply(ql);if(S.air)W.rider.rotateX(clamp(-S.vy*.03,-.25,.25));
@@ -548,7 +604,7 @@ function frame(){
   // HUD
   if(S.msgT>0){S.msgT-=dt;if(S.msgT<=0)msg('')}
   $('hSpd').textContent=Math.round(sp*3.6);$('hAlt').textContent=Math.round(S.p.y)+' m';$('hLeft').textContent=S.done?'✓':off>35?'מחוץ למסלול':Math.round(Math.max(0,RL-RC[S.k]))+' m';
-  $('hTime').textContent=fmt(S.t);$('hGates').textContent=gates.filter(g=>g.done).length+'/'+gates.length;$('hFalls').textContent=S.falls;
+  $('hTime').textContent=fmt(S.t);$('hGates').textContent=gates.filter(g=>g.done).length+'/'+gates.length;$('hFalls').textContent=S.falls;$('gDot').style.left=(50+clamp((S.edge||0)/30,-1,1)*48)+'%';
   if(!S.paused&&!S.ride&&!S.msgT&&!S.lock)for(const l of lifts)if(Math.hypot(S.p.x-l.bottom[0],S.p.z-l.bottom[1])<45&&sp<5){msg('תחנת מעלית '+l.name+' · L לעלות',1.5);break}
   const mm=W.mm;mm.drawImage(W.mapBg,0,0);mm.save();mm.translate(W.mu(S.p.x),W.mv(S.p.z));mm.rotate(-S.psi);mm.fillStyle='#ff6a2b';mm.strokeStyle='#fff';mm.lineWidth=4;mm.beginPath();mm.moveTo(0,-18);mm.lineTo(12,13);mm.lineTo(-12,13);mm.closePath();mm.stroke();mm.fill();mm.restore();
   if(W.tiles){camera.updateMatrixWorld();W.tiles.update();if(window.__tilesDirty()&&now-lastClr>.5){W.hClear();lastClr=now}
