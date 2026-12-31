@@ -94,7 +94,8 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <div id="gauge" class="glass"><div class="gl"><span>עקב</span><span>קצה</span><span>בהונות</span></div><div id="gTrack"><i id="gDot"></i></div></div>
 <div id="drill" class="glass"><small id="dT"></small><p id="dP"></p><div class="bar"><i id="dB"></i></div><button id="dSkip">דלג</button></div>
 <div id="count"></div>
-<div id="tools" class="glass"><button id="tCam">מצלמה</button><button id="tStart">להתחלה</button><button id="tLift">מעלית</button><button id="tSnd">קול</button><button id="tTilt">הטיה</button><button id="tDrill">מאמן</button><button id="tPause">עצירה</button></div>
+<div id="poseBox" style="position:fixed;left:10px;bottom:10px;width:180px;height:240px;border-radius:12px;overflow:hidden;display:none;z-index:7;background:#000;border:2px solid rgba(255,255,255,.5)"><video id="poseV" playsinline muted style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video><canvas id="poseC" style="position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)"></canvas><div id="poseT" style="position:absolute;left:0;right:0;bottom:0;font:700 13px system-ui;color:#fff;background:rgba(0,0,0,.5);text-align:center;padding:3px">מחפש גוף…</div></div>
+<div id="tools" class="glass"><button id="tCam">מצלמה</button><button id="tStart">להתחלה</button><button id="tLift">מעלית</button><button id="tSnd">קול</button><button id="tTilt">הטיה</button><button id="tPose">גוף</button><button id="tDrill">מאמן</button><button id="tPause">עצירה</button></div>
 <div id="touch"><div><button id="bL" aria-label="שמאלה">◀</button><button id="bR" aria-label="ימינה">▶</button></div><div><button id="bBrake" aria-label="בלימה">■</button><button id="bJump" aria-label="קפיצה">▲</button></div></div>
 <div id="fin" class="glass"><h2>סיימתם את קולרסקי</h2><div class="stats"><div><b id="fT">0:00</b>זמן</div><div><b id="fS">0</b>שיא קמ״ש</div><div><b id="fG">0</b>שערים</div></div><p id="fF" style="margin:0 0 12px"></p><button id="again">עוד פעם</button></div>
 <div id="attr">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Terrain: AWS Terrain Tiles</div>
@@ -479,6 +480,45 @@ function calib(){if(tilt.raw){tilt.g0=tilt.raw[0];tilt.b0=tilt.raw[1];tilt.edge=
 async function tiltOn(){try{if(typeof DeviceOrientationEvent==='undefined')throw 0;if(DeviceOrientationEvent.requestPermission){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){msg('לא אושרה גישה לחיישן ההטיה');return}}
   addEventListener('deviceorientation',onTilt);tilt.on=true;$('tTilt').textContent='כיול';msg('החזיקו את הטלפון שטוח, כמו לוח. מכיילים…',3);setTimeout(calib,1200)}catch(e){msg('אין חיישן הטיה במכשיר הזה')}}
 $('tTilt').onclick=()=>tilt.on?calib():tiltOn();
+// ===== body camera: MediaPipe pose in the browser, camera in front of the board nose (rider seen in profile) =====
+const pose={on:false,edge:0,e0:0,raw:null,knee:180,seen:0,toeDir:0,lm:null};
+async function poseOn(){
+  if(pose.on){pose.e0=pose.raw??0;msg('כויל. עמידה ישרה = לוח שטוח',2);return}
+  msg('מפעיל מצלמה… שימו את המצלמה מול האף של הבורד, כ־2 מטר, כל הגוף בתמונה',5);
+  try{
+    const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const lmk=await V.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:1});
+    const v=$('poseV');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false});await v.play();
+    $('poseBox').style.display='block';pose.on=true;tilt.on=false;$('tPose').textContent='כיול גוף';
+    const cv=$('poseC'),cx=cv.getContext('2d');let lastT=-1;
+    (function loop(){requestAnimationFrame(loop);if(v.readyState<2||v.currentTime===lastT)return;lastT=v.currentTime;
+      const r=lmk.detectForVideo(v,performance.now());cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);
+      const L=r.landmarks&&r.landmarks[0];if(!L){$('poseT').textContent='לא רואה את כל הגוף';pose.seen=0;return}
+      pose.lm=L;poseCompute(L);poseDraw(cx,L,cv.width,cv.height)})();
+    setTimeout(()=>{pose.e0=pose.raw??0;msg('כויל. עכשיו עולים על הבהונות או על העקבים',3)},3000);
+  }catch(e){console.log(e);msg('אין גישה למצלמה. צריך אישור מצלמה ודף ב־https')}}
+function poseCompute(L){const P=i=>L[i],vis=i=>(L[i].visibility??1)>.5;
+  if(!(vis(27)||vis(28))){$('poseT').textContent='הרגליים לא בתמונה';pose.seen=0;return}
+  const mid=(a,b)=>({x:(P(a).x+P(b).x)/2,y:(P(a).y+P(b).y)/2});
+  const hip=mid(23,24),ank=mid(27,28),sh=mid(11,12);
+  // which way the toes point in the image (rider seen in profile)
+  const td=Math.sign((P(31).x-P(29).x)+(P(32).x-P(30).x))||pose.toeDir||1;pose.toeDir=td;
+  const leg=Math.max(.05,Math.hypot(hip.x-ank.x,hip.y-ank.y));
+  // body lean over the feet toward the toes (deg)
+  const lean=Math.atan2(((hip.x+sh.x)/2-ank.x)*td,leg)*180/Math.PI;
+  // foot pitch: heel up = toe edge, toes up = heel edge (deg)
+  const pitch=i=>{const h=P(i[0]),t=P(i[1]);return Math.atan2(t.y-h.y,Math.max(.01,Math.abs(t.x-h.x)))*180/Math.PI};
+  const fp=(pitch([29,31])+pitch([30,32]))/2;
+  const raw=lean*1.6+fp*0.8;pose.raw=pose.raw==null?raw:pose.raw*.7+raw*.3;
+  pose.edge=Math.max(-40,Math.min(40,pose.raw-pose.e0));
+  const ang=(a,b,c)=>{const v1=[P(a).x-P(b).x,P(a).y-P(b).y],v2=[P(c).x-P(b).x,P(c).y-P(b).y];return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)+1e-6))))*180/Math.PI};
+  pose.knee=(ang(23,25,27)+ang(24,26,28))/2;pose.seen=performance.now();
+  $('poseT').textContent=(pose.edge>6?'בהונות ':pose.edge<-6?'עקבים ':'שטוח ')+Math.round(pose.edge)+'° · ברכיים '+Math.round(pose.knee)+'°'}
+function poseDraw(cx,L,W,H){cx.lineWidth=4;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
+  [[11,23],[12,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[11,12],[23,24]].forEach(([a,b])=>{cx.beginPath();cx.moveTo(L[a].x*W,L[a].y*H);cx.lineTo(L[b].x*W,L[b].y*H);cx.stroke()});
+  [27,28,29,30,31,32].forEach(i=>{cx.beginPath();cx.arc(L[i].x*W,L[i].y*H,5,0,7);cx.fill()})}
+$('tPose').onclick=poseOn;
 function fall(why){S.fall=3.2;S.falls++;S.v.multiplyScalar(.15);msg('נפלת! '+why,3.2);if(/נתפס/.test(why))voice('fall','נפלת. '+why);else say('נפלת. '+why);for(let n=0;n<40;n++)W.emit(S.p.x,S.p.y+.4,S.p.z,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.55)}
 // coach: recorded Hebrew instructor voice (ElevenLabs via Higgsfield), browser voice as fallback
 const VO={intro:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_76056dca-db69-40de-bdab-fb6dfeb66ff6.mp3',stance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_df32d01b-3e8f-4812-b36a-e4ca81929173.mp3',balance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105150_6d6eb794-a912-4166-b708-62f1d413e4d8.mp3',onefoot:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_fd2f3aae-cc33-4ceb-bd8a-106517edc027.mp3',heel:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_220a4d0d-c290-427a-a2b5-19be5322df77.mp3',toe:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_2061a0c3-4772-461c-bc40-393fb6ead443.mp3',leaf:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_84009d11-f21b-4185-97b1-c0e27ff6fe28.mp3',good:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_72c702a9-5ba4-478f-b715-8ee279f2c08c.mp3',knees:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_6bb552f5-b44b-4054-bd5c-e66e0d49c916.mp3',catchtoe:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_5c49881b-e213-4c9f-9474-d82acf54e60a.mp3',fall:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_2ec45a8a-c587-4add-bdb4-fe6bb0ada921.mp3',done:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_f13fdf7a-7a55-4d12-97ad-b04eff1df960.mp3'};
@@ -502,7 +542,7 @@ const DRILLS=[
   {id:'leaf',t:'עלה נושר: לאט מעקב לבהונות וחזרה, שלוש פעמים',need:6,ok:null,a:'leaf'}];
 let DI=0,dT=0,leafN=0,leafSide=0;
 function drillStart(){voPreload();S.drill=true;DI=0;dT=0;leafN=0;leafSide=0;S.v.set(0,0);$('drill').style.display='block';drillShow()}
-function drillShow(){const d=DRILLS[DI];if(d.tiltOnly&&!tilt.on){DI++;return drillShow()}$('dT').textContent=`תרגיל ${DI+1} מתוך ${DRILLS.length}`;$('dP').textContent=d.t;voice(d.a,d.t);dT=0}
+function drillShow(){const d=DRILLS[DI];if(d.tiltOnly&&!tilt.on){if(pose.on&&d.id==='cal'){pose.e0=pose.raw??0}else{DI++;return drillShow()}}$('dT').textContent=`תרגיל ${DI+1} מתוך ${DRILLS.length}`;$('dP').textContent=d.t;voice(d.a,d.t);dT=0}
 function drillTick(dt){const d=DRILLS[DI],e=S.edge||0;let good;
   if(d.id==='leaf'){const side=e<-8?-1:e>8?1:0;if(side&&side!==leafSide){if(Math.abs(S.edgeRate||0)>160){coach('לאט יותר במעבר','warn');leafSide=side}else{leafSide=side;leafN++}}good=true;dT=leafN;$('dB').style.width=Math.min(100,leafN/6*100)+'%';if(leafN>=6)return drillNext();return}
   good=d.ok(e);dT=good?dT+dt:Math.max(0,dT-dt*2);$('dB').style.width=Math.min(100,dT/d.need*100)+'%';
@@ -518,7 +558,8 @@ function audioOn(){if(AC||muted)return;try{AC=new AudioContext();const buf=AC.cr
 $('tSnd').onclick=()=>{muted=!muted;if(AC)AC[muted?'suspend':'resume']();else audioOn();$('tSnd').textContent=muted?'קול כבוי':'קול'};
 
 function readEdge(dt){let edge,nose=0;
-  if(tilt.on){edge=tilt.edge*tilt.toe;nose=tilt.nose}
+  if(pose.on&&performance.now()-pose.seen<600){edge=pose.edge;if(pose.knee>168&&Math.random()<dt*.15)coach('תכופפו ברכיים','tip','knees')}
+  else if(tilt.on){edge=tilt.edge*tilt.toe;nose=tilt.nose}
   else{const tgt=(((keys.ArrowRight||keys.KeyD||touch.r)?1:0)-((keys.ArrowLeft||keys.KeyA||touch.l)?1:0))*16+((keys.ArrowDown||keys.KeyS||touch.b)?-24:0);S.kEdge=(S.kEdge||0)+(tgt-(S.kEdge||0))*Math.min(1,3.5*dt);edge=S.kEdge}
   S.edgeRate=((edge-(S.edge||0))/Math.max(dt,1e-3))*.3+(S.edgeRate||0)*.7;S.edge=edge;return[edge,nose]}
 function step(dt){
