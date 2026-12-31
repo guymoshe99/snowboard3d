@@ -37,6 +37,11 @@
 </div>
 <button id="flip" style="position:fixed;top:12px;left:calc(12px + min(34vw,260px) + 10px);z-index:4;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:10px;font:700 15px system-ui;padding:8px 12px;cursor:pointer">↔ הפוך</button>
 <div id="sockTip" style="position:fixed;top:calc(12px + min(34vw,260px)*4/3 + 8px);left:12px;width:min(34vw,260px);font-size:13px;opacity:.85;z-index:3">גרביים בולטות? לחצו על הגרב בתמונה</div>
+<div id="lesson" style="position:fixed;left:50%;bottom:150px;transform:translateX(-50%);width:min(560px,92vw);z-index:4;background:rgba(13,27,42,.85);border-radius:18px;padding:14px 18px;text-align:center;display:none">
+ <div id="lN" style="font-size:14px;opacity:.75"></div><div id="lT" style="font:800 22px/1.4 system-ui;margin:6px 0 10px"></div>
+ <div style="height:10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden"><i id="lB" style="display:block;height:100%;width:0;background:#37d67a;transition:width .15s"></i></div>
+ <button id="lS" style="margin-top:10px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:10px;padding:5px 14px;font:600 14px system-ui;cursor:pointer">דלג</button>
+</div>
 <button id="go">לגלוש בקולרסקי ←</button>
 
 <script type="module">
@@ -141,7 +146,29 @@ async function start(){
   }catch(e){console.log(e);$('state').textContent='אין מצלמה';$('tip').textContent='צריך לאשר גישה למצלמה, ולפתוח את הדף בכתובת https';}
 }
 $('begin').onclick=start;
+const VO={intro:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_76056dca-db69-40de-bdab-fb6dfeb66ff6.mp3',stance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_df32d01b-3e8f-4812-b36a-e4ca81929173.mp3',balance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105150_6d6eb794-a912-4166-b708-62f1d413e4d8.mp3',heel:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_220a4d0d-c290-427a-a2b5-19be5322df77.mp3',toe:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_2061a0c3-4772-461c-bc40-393fb6ead443.mp3',leaf:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_84009d11-f21b-4185-97b1-c0e27ff6fe28.mp3',good:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_72c702a9-5ba4-478f-b715-8ee279f2c08c.mp3',knees:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_6bb552f5-b44b-4054-bd5c-e66e0d49c916.mp3',done:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_f13fdf7a-7a55-4d12-97ad-b04eff1df960.mp3'};
 $('go').onclick=()=>{location.href='./index.html?cam=1'};
+// ---------- lesson from zero, driven by the feet ----------
+const voEl={};let voNow=null;function say(k){const u=VO[k];if(!u)return;try{if(voNow)voNow.pause();const a=voEl[k]||(voEl[k]=new Audio(u));voNow=a;a.currentTime=0;a.play().catch(()=>{})}catch(e){}}
+let leafN=0,leafSide=0;
+const LESSON=[
+ {t:'שלום! עומדים על הרצפה, רגליים ברוחב הכתפיים, ברכיים כפופות',k:'intro',need:9,ok:()=>true},
+ {t:'איזו רגל קדימה? דמיינו שמישהו דוחף אתכם מאחור. הרגל שיוצאת ראשונה – קדימה',k:'stance',need:8,ok:()=>true},
+ {t:'עמידה שטוחה: לא בהונות ולא עקבים. מחזיקים 5 שניות',k:'balance',need:5,ok:e=>Math.abs(e)<6},
+ {t:'ברכיים כפופות, כמו לפני קפיצה קטנה',k:'knees',need:3,ok:()=>P.knee2==null||P.knee2<165},
+ {t:'קצה עקבים: מרימים קצת את הבהונות ומחזיקים 5 שניות',k:'heel',need:5,ok:e=>e<-8},
+ {t:'קצה בהונות: מרימים קצת את העקבים ומחזיקים 5 שניות',k:'toe',need:5,ok:e=>e>8},
+ {t:'עלה נושר: לאט לאט, מעקבים לבהונות וחזרה. שש פעמים',k:'leaf',need:6,leaf:true},
+];
+let LI=-1,lt=0,lessonOn=false;
+function lessonShow(){const d=LESSON[LI];$('lN').textContent=`שיעור 1 · תרגיל ${LI+1} מתוך ${LESSON.length}`;$('lT').textContent=d.t;$('lB').style.width='0';lt=0;leafN=0;leafSide=0;say(d.k)}
+function lessonNext(){LI++;if(LI>=LESSON.length){lessonOn=false;$('lT').textContent='כל הכבוד! סיימתם את השיעור הראשון';$('lN').textContent='';$('lB').style.width='100%';$('lS').style.display='none';say('done');$('go').style.display='block';return}
+  if(LI>0){say('good');$('lT').textContent='יפה מאוד!';setTimeout(lessonShow,1700)}else lessonShow()}
+$('lS').onclick=()=>lessonNext();
+function lessonTick(dt,e,visible){if(!lessonOn||LI<0||LI>=LESSON.length||$('lT').textContent==='יפה מאוד!')return;const d=LESSON[LI];
+  if(d.leaf){const side=e<-8?-1:e>8?1:0;if(side&&side!==leafSide){leafSide=side;leafN++}$('lB').style.width=Math.min(100,leafN/d.need*100)+'%';if(leafN>=d.need)lessonNext();return}
+  if(visible&&d.ok(e))lt+=dt;else if(!d.ok(e))lt=Math.max(0,lt-dt*.5);$('lB').style.width=Math.min(100,lt/d.need*100)+'%';if(lt>=d.need)lessonNext()}
+
 
 // ---------- draw loop ----------
 let tilt=0,last=performance.now(),seenOnce=false;
@@ -161,11 +188,12 @@ let tilt=0,last=performance.now(),seenOnce=false;
   const a=Math.abs(tilt);toeEdge.material.emissiveIntensity=tilt>4?Math.min(1.2,a/15):0;heelEdge.material.emissiveIntensity=tilt<-4?Math.min(1.2,a/15):0;
   pivot.position.y=.06+Math.sin(a*Math.PI/180)*W/2;
   if(!visible){$('state').textContent=P.seen&&P.base==null?'עומדים רגע ישר…':'מחפש אותך…';$('deg').textContent='כפות הרגליים בתמונה, מהצד';$('tip').textContent='';}
-  else{ if(!seenOnce){seenOnce=true;$('go').style.display='block'}
+  else{ if(!seenOnce){seenOnce=true;lessonOn=true;$('lesson').style.display='block';lessonNext()}
     $('state').textContent=tilt>6?'בהונות':tilt<-6?'עקבים':'שטוח';$('state').style.color=tilt>6?'#16a34a':tilt<-6?'#ea580c':'#1d3557';
     $('deg').textContent=Math.round(Math.abs(tilt))+'°';$('deg').style.color='#1d3557';
     if(a>28){$('tip').textContent='יותר מדי, תחזרו קצת למרכז';$('tip').style.color='#b91c1c'}else{$('tip').textContent='';}
   }
+  lessonTick(dt,tilt,visible);
   // spray
   const pos=spG.attributes.position.array;
   for(let i=0;i<sprayN;i++){const life=spV[i*2+1];if(life>0){spV[i*2+1]-=dt;const vv=spV[i*2];vv.y-=4*dt;pos[i*3]+=vv.x*dt;pos[i*3+1]+=vv.y*dt;pos[i*3+2]+=vv.z*dt;if(pos[i*3+1]<0)spV[i*2+1]=0}
