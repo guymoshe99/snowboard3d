@@ -199,7 +199,7 @@ if(GOOG){try{status('טוען את מנוע הצילומים…');
 status('בונה את העולם…');prog(.97);
 await new Promise(r=>setTimeout(r,30));
 const world=await build(D);
-prog(1);status(D.demo?'אין חיבור לנתוני ההר, זה הר הדגמה. בפעם הראשונה צריך אינטרנט.':'ההר מוכן');$('start').disabled=false;$('start').focus();
+prog(1);status(D.demo?'אין חיבור לנתוני ההר, זה הר הדגמה. בפעם הראשונה צריך אינטרנט.':'ההר מוכן');$('start').disabled=false;$('start').focus();if(new URLSearchParams(location.search).get('cam')==='1')setTimeout(()=>$('start').click(),600);
 
 // ================= world =================
 async function build(D){
@@ -481,10 +481,10 @@ async function tiltOn(){try{if(typeof DeviceOrientationEvent==='undefined')throw
   addEventListener('deviceorientation',onTilt);tilt.on=true;$('tTilt').textContent='כיול';msg('החזיקו את הטלפון שטוח, כמו לוח. מכיילים…',3);setTimeout(calib,1200)}catch(e){msg('אין חיישן הטיה במכשיר הזה')}}
 $('tTilt').onclick=()=>tilt.on?calib():tiltOn();
 // ===== body camera: MediaPipe pose in the browser, camera in front of the board nose (rider seen in profile) =====
-const pose={on:false,edge:0,e0:0,raw:null,knee:180,seen:0,toeDir:0,lm:null};
+const pose={on:false,edge:0,base:null,samples:[],raw:null,knee:180,seen:0,lm:null};
 async function poseOn(){
-  if(pose.on){pose.e0=pose.raw??0;msg('כויל. עמידה ישרה = לוח שטוח',2);return}
-  msg('מפעיל מצלמה… שימו את המצלמה מול האף של הבורד, כ־2 מטר, כל הגוף בתמונה',5);
+  if(pose.on){pose.base=pose.raw;return}
+  msg('מפעיל מצלמה… כל הגוף בתמונה, כולל כפות הרגליים',4);
   try{
     const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
@@ -495,30 +495,26 @@ async function poseOn(){
     (function loop(){requestAnimationFrame(loop);if(v.readyState<2||v.currentTime===lastT)return;lastT=v.currentTime;
       const r=lmk.detectForVideo(v,performance.now());cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);
       const L=r.landmarks&&r.landmarks[0];if(!L){$('poseT').textContent='לא רואה את כל הגוף';pose.seen=0;return}
-      pose.lm=L;poseCompute(L);poseDraw(cx,L,cv.width,cv.height)})();
-    setTimeout(()=>{pose.e0=pose.raw??0;msg('כויל. עכשיו עולים על הבהונות או על העקבים',3)},3000);
+      const Wl=r.worldLandmarks&&r.worldLandmarks[0];if(!Wl)return;pose.lm=L;poseCompute(L,Wl);poseDraw(cx,L,cv.width,cv.height)})();
   }catch(e){console.log(e);msg('אין גישה למצלמה. צריך אישור מצלמה ודף ב־https')}}
-function poseCompute(L){const P=i=>L[i],vis=i=>(L[i].visibility??1)>.5;
-  if(!(vis(27)||vis(28))){$('poseT').textContent='הרגליים לא בתמונה';pose.seen=0;return}
-  const mid=(a,b)=>({x:(P(a).x+P(b).x)/2,y:(P(a).y+P(b).y)/2});
-  const hip=mid(23,24),ank=mid(27,28),sh=mid(11,12);
-  // which way the toes point in the image (rider seen in profile)
-  const td=Math.sign((P(31).x-P(29).x)+(P(32).x-P(30).x))||pose.toeDir||1;pose.toeDir=td;
-  const leg=Math.max(.05,Math.hypot(hip.x-ank.x,hip.y-ank.y));
-  // body lean over the feet toward the toes (deg)
-  const lean=Math.atan2(((hip.x+sh.x)/2-ank.x)*td,leg)*180/Math.PI;
-  // foot pitch: heel up = toe edge, toes up = heel edge (deg)
-  const pitch=i=>{const h=P(i[0]),t=P(i[1]);return Math.atan2(t.y-h.y,Math.max(.01,Math.abs(t.x-h.x)))*180/Math.PI};
-  const fp=(pitch([29,31])+pitch([30,32]))/2;
-  const raw=lean*1.6+fp*0.8;pose.raw=pose.raw==null?raw:pose.raw*.7+raw*.3;
-  pose.edge=Math.max(-40,Math.min(40,pose.raw-pose.e0));
-  const ang=(a,b,c)=>{const v1=[P(a).x-P(b).x,P(a).y-P(b).y],v2=[P(c).x-P(b).x,P(c).y-P(b).y];return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)+1e-6))))*180/Math.PI};
-  pose.knee=(ang(23,25,27)+ang(24,26,28))/2;pose.seen=performance.now();
-  $('poseT').textContent=(pose.edge>6?'בהונות ':pose.edge<-6?'עקבים ':'שטוח ')+Math.round(pose.edge)+'° · ברכיים '+Math.round(pose.knee)+'°'}
+function poseCompute(L,Wl){
+  if((L[27].visibility??1)<.4||(L[28].visibility??1)<.4){$('poseT').textContent='הרגליים לא בתמונה';pose.seen=0;return}
+  const v=i=>new THREE.Vector3(Wl[i].x,Wl[i].y,Wl[i].z),mid=(a,b)=>v(a).add(v(b)).multiplyScalar(.5);
+  const hip=mid(23,24),sho=mid(11,12),ank=mid(27,28),up=new THREE.Vector3(0,Math.sign(hip.y-ank.y)||1,0);
+  const toe=v(31).sub(v(29)).add(v(32).sub(v(30)));toe.addScaledVector(up,-toe.dot(up));if(toe.lengthSq()<1e-6)return;toe.normalize();
+  const d=hip.clone().lerp(sho,.5).sub(ank),lean=Math.atan2(d.dot(toe),Math.max(.2,d.dot(up)))*180/Math.PI;
+  const pitch=(h,t)=>{const f=v(t).sub(v(h));return Math.atan2(-f.dot(up),Math.abs(f.dot(toe))+.02)*180/Math.PI};
+  const raw=lean*1.6+((pitch(29,31)+pitch(30,32))/2)*.8;pose.raw=pose.raw==null?raw:pose.raw*.65+raw*.35;
+  const ang=(a,b,c)=>v(a).sub(v(b)).angleTo(v(c).sub(v(b)))*180/Math.PI;pose.knee=(ang(23,25,27)+ang(24,26,28))/2;
+  if(pose.base==null){pose.samples.push(pose.raw);$('poseT').textContent='עומדים רגע ישר…';if(pose.samples.length>=25){const q=[...pose.samples].sort((x,y)=>x-y);pose.base=q[q.length>>1]}return}
+  let e=pose.raw-pose.base;if(Math.abs(e)<5)pose.base+=(pose.raw-pose.base)*.004;
+  pose.edge=Math.max(-35,Math.min(35,e));pose.seen=performance.now();
+  $('poseT').textContent=(pose.edge>6?'בהונות ':pose.edge<-6?'עקבים ':'שטוח ')+Math.round(Math.abs(pose.edge))+'°'}
 function poseDraw(cx,L,W,H){cx.lineWidth=4;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
   [[11,23],[12,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[11,12],[23,24]].forEach(([a,b])=>{cx.beginPath();cx.moveTo(L[a].x*W,L[a].y*H);cx.lineTo(L[b].x*W,L[b].y*H);cx.stroke()});
   [27,28,29,30,31,32].forEach(i=>{cx.beginPath();cx.arc(L[i].x*W,L[i].y*H,5,0,7);cx.fill()})}
 $('tPose').onclick=poseOn;
+if(new URLSearchParams(location.search).get('cam')==='1')setTimeout(poseOn,300);
 function fall(why){S.fall=3.2;S.falls++;S.v.multiplyScalar(.15);msg('נפלת! '+why,3.2);if(/נתפס/.test(why))voice('fall','נפלת. '+why);else say('נפלת. '+why);for(let n=0;n<40;n++)W.emit(S.p.x,S.p.y+.4,S.p.z,(Math.random()-.5)*4,Math.random()*3,(Math.random()-.5)*4,.55)}
 // coach: recorded Hebrew instructor voice (ElevenLabs via Higgsfield), browser voice as fallback
 const VO={intro:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_76056dca-db69-40de-bdab-fb6dfeb66ff6.mp3',stance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_df32d01b-3e8f-4812-b36a-e4ca81929173.mp3',balance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105150_6d6eb794-a912-4166-b708-62f1d413e4d8.mp3',onefoot:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_fd2f3aae-cc33-4ceb-bd8a-106517edc027.mp3',heel:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_220a4d0d-c290-427a-a2b5-19be5322df77.mp3',toe:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_2061a0c3-4772-461c-bc40-393fb6ead443.mp3',leaf:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_84009d11-f21b-4185-97b1-c0e27ff6fe28.mp3',good:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_72c702a9-5ba4-478f-b715-8ee279f2c08c.mp3',knees:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_6bb552f5-b44b-4054-bd5c-e66e0d49c916.mp3',catchtoe:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_5c49881b-e213-4c9f-9474-d82acf54e60a.mp3',fall:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_2ec45a8a-c587-4add-bdb4-fe6bb0ada921.mp3',done:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_f13fdf7a-7a55-4d12-97ad-b04eff1df960.mp3'};
@@ -542,7 +538,7 @@ const DRILLS=[
   {id:'leaf',t:'עלה נושר: לאט מעקב לבהונות וחזרה, שלוש פעמים',need:6,ok:null,a:'leaf'}];
 let DI=0,dT=0,leafN=0,leafSide=0;
 function drillStart(){voPreload();S.drill=true;DI=0;dT=0;leafN=0;leafSide=0;S.v.set(0,0);$('drill').style.display='block';drillShow()}
-function drillShow(){const d=DRILLS[DI];if(d.tiltOnly&&!tilt.on){if(pose.on&&d.id==='cal'){pose.e0=pose.raw??0}else{DI++;return drillShow()}}$('dT').textContent=`תרגיל ${DI+1} מתוך ${DRILLS.length}`;$('dP').textContent=d.t;voice(d.a,d.t);dT=0}
+function drillShow(){const d=DRILLS[DI];if(d.tiltOnly&&!tilt.on){DI++;return drillShow()}$('dT').textContent=`תרגיל ${DI+1} מתוך ${DRILLS.length}`;$('dP').textContent=d.t;voice(d.a,d.t);dT=0}
 function drillTick(dt){const d=DRILLS[DI],e=S.edge||0;let good;
   if(d.id==='leaf'){const side=e<-8?-1:e>8?1:0;if(side&&side!==leafSide){if(Math.abs(S.edgeRate||0)>160){coach('לאט יותר במעבר','warn');leafSide=side}else{leafSide=side;leafN++}}good=true;dT=leafN;$('dB').style.width=Math.min(100,leafN/6*100)+'%';if(leafN>=6)return drillNext();return}
   good=d.ok(e);dT=good?dT+dt:Math.max(0,dT-dt*2);$('dB').style.width=Math.min(100,dT/d.need*100)+'%';

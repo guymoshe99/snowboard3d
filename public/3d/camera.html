@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>קולרסקי – מצלמה</title>
+<style>
+  html,body{margin:0;height:100%;background:#0d1b2a;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  #scene{position:fixed;inset:0}
+  #cam{position:fixed;top:12px;left:12px;width:min(34vw,260px);aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#000;border:2px solid rgba(255,255,255,.35);z-index:3}
+  #cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  #state{position:fixed;top:14px;right:0;left:0;text-align:center;font-weight:900;font-size:clamp(40px,9vw,96px);text-shadow:0 4px 20px rgba(0,0,0,.5);z-index:2;pointer-events:none}
+  #deg{position:fixed;top:calc(14px + clamp(48px,10vw,110px));right:0;left:0;text-align:center;font-size:clamp(18px,3.5vw,30px);opacity:.85;z-index:2;pointer-events:none}
+  #tip{position:fixed;bottom:96px;right:0;left:0;text-align:center;font-size:clamp(17px,3vw,24px);font-weight:700;z-index:2;pointer-events:none;padding:0 16px}
+  #go{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#37d67a;color:#062;border:0;border-radius:999px;font:900 22px system-ui;padding:14px 34px;z-index:4;cursor:pointer;display:none}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0d1b2a;z-index:9;text-align:center;padding:24px}
+  #start button{background:#37d67a;color:#062;border:0;border-radius:999px;font:900 26px system-ui;padding:16px 44px;cursor:pointer}
+  #start p{max-width:520px;font-size:18px;line-height:1.5;opacity:.9;margin:0}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="start">
+  <div style="font-size:64px">🏂</div>
+  <p>עומדים בעמידת סנובורד, כל הגוף בתמונה. נוטים לבהונות או לעקבים, והקרש על המסך זז איתכם.</p>
+  <button id="begin">מתחילים</button>
+</div>
+<div id="scene"></div>
+<div id="cam"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
+<div id="state">מחפש אותך…</div>
+<div id="deg"></div>
+<div id="tip"></div>
+<button id="go">לגלוש בקולרסקי ←</button>
+
+<script type="module">
+import * as THREE from 'three';
+const $=id=>document.getElementById(id);
+
+// ---------- board scene ----------
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);$('scene').appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0xdfeefb);S.fog=new THREE.Fog(0xdfeefb,8,22);
+const C=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,.1,100);C.position.set(0,1.7,4.2);C.lookAt(0,.25,0);
+S.add(new THREE.HemisphereLight(0xffffff,0x9db4c8,1.1));const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(2,5,3);S.add(sun);
+const snow=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.MeshStandardMaterial({color:0xf7fbff,roughness:1}));snow.rotation.x=-Math.PI/2;S.add(snow);
+// board: rounded outline extruded
+const sh=new THREE.Shape(),L=1.5,W=.27,r=.13;
+sh.moveTo(-L/2+r,-W/2);sh.lineTo(L/2-r,-W/2);sh.quadraticCurveTo(L/2+.02,-W/2,L/2+.02,0);sh.quadraticCurveTo(L/2+.02,W/2,L/2-r,W/2);sh.lineTo(-L/2+r,W/2);sh.quadraticCurveTo(-L/2-.02,W/2,-L/2-.02,0);sh.quadraticCurveTo(-L/2-.02,-W/2,-L/2+r,-W/2);
+const bg=new THREE.ExtrudeGeometry(sh,{depth:.025,bevelEnabled:true,bevelThickness:.006,bevelSize:.006,bevelSegments:2});bg.rotateX(-Math.PI/2);
+const pivot=new THREE.Group();pivot.position.y=.06;S.add(pivot);
+const board=new THREE.Mesh(bg,new THREE.MeshStandardMaterial({color:0x1d3557,roughness:.5,metalness:.1}));pivot.add(board);
+const edgeMat=c=>new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:0});
+const toeEdge=new THREE.Mesh(new THREE.BoxGeometry(1.25,.03,.02),edgeMat(0x37d67a));toeEdge.position.set(0,.015,W/2+.005);pivot.add(toeEdge);
+const heelEdge=new THREE.Mesh(new THREE.BoxGeometry(1.25,.03,.02),edgeMat(0xff8a3d));heelEdge.position.set(0,.015,-W/2-.005);pivot.add(heelEdge);
+// two feet on the board (toes toward +z = toward the viewer)
+const footG=new THREE.BoxGeometry(.11,.06,.27);const footM=new THREE.MeshStandardMaterial({color:0x222831});
+const feet=[-.27,.27].map(x=>{const f=new THREE.Mesh(footG,footM);f.position.set(x,.06,0);f.rotation.y=x<0?.25:-.1;pivot.add(f);return f});
+const label=(t,col,z)=>{const cv=document.createElement('canvas');cv.width=256;cv.height=64;const g=cv.getContext('2d');g.font='900 44px system-ui';g.fillStyle=col;g.textAlign='center';g.fillText(t,128,48);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));s.scale.set(.6,.15,1);s.position.set(0,.02,z);S.add(s);return s};
+label('בהונות','#16a34a',.62);label('עקבים','#ea580c',-.62);
+// spray particles when on an edge
+const sprayN=200,spG=new THREE.BufferGeometry(),spP=new Float32Array(sprayN*3),spV=[];for(let i=0;i<sprayN;i++){spV.push(new THREE.Vector3(),0)}
+spG.setAttribute('position',new THREE.BufferAttribute(spP,3));const spray=new THREE.Points(spG,new THREE.PointsMaterial({color:0xffffff,size:.035,transparent:true,opacity:.9}));S.add(spray);
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
+
+// ---------- pose ----------
+const P={edge:0,raw:null,base:null,samples:[],seen:0,knee:180,lastTip:0};
+function computeFromWorld(Wl){
+  const v=i=>new THREE.Vector3(Wl[i].x,Wl[i].y,Wl[i].z);
+  const mid=(a,b)=>v(a).add(v(b)).multiplyScalar(.5);
+  const hip=mid(23,24),sho=mid(11,12),ank=mid(27,28);
+  // vertical: world y, sign so the hips are above the ankles
+  const up=new THREE.Vector3(0,Math.sign(hip.y-ank.y)||1,0);
+  // toe direction: heel -> toe, flattened to the floor
+  const toe=v(31).sub(v(29)).add(v(32).sub(v(30)));toe.addScaledVector(up,-toe.dot(up));
+  if(toe.lengthSq()<1e-6)return null;toe.normalize();
+  const core=hip.clone().lerp(sho,.5),d=core.clone().sub(ank);
+  const h=Math.max(.2,d.dot(up)),lean=Math.atan2(d.dot(toe),h)*180/Math.PI;
+  // foot pitch: heel higher than toes = toe edge
+  const pitch=(hI,tI)=>{const f=v(tI).sub(v(hI)),len=Math.max(.05,Math.hypot(f.dot(toe),0)+.0001);return Math.atan2(-f.dot(up),Math.abs(f.dot(toe))+.02)*180/Math.PI};
+  const fp=(pitch(29,31)+pitch(30,32))/2;
+  const ang=(a,b,c)=>{const x=v(a).sub(v(b)),y=v(c).sub(v(b));return x.angleTo(y)*180/Math.PI};
+  P.knee=(ang(23,25,27)+ang(24,26,28))/2;
+  return lean*1.6+fp*.8;
+}
+function update(raw){
+  P.raw=P.raw==null?raw:P.raw*.65+raw*.35;
+  if(P.base==null){P.samples.push(P.raw);if(P.samples.length>=25){const s=[...P.samples].sort((a,b)=>a-b);P.base=s[s.length>>1]}return}
+  let e=P.raw-P.base;
+  // slow, silent re-centring while standing near flat
+  if(Math.abs(e)<5)P.base+=(P.raw-P.base)*.004;
+  P.edge=Math.max(-35,Math.min(35,e));
+}
+async function start(){
+  $('start').style.display='none';
+  try{
+    const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const lm=await V.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:1});
+    const v=$('v');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:960},height:{ideal:720}},audio:false});await v.play();
+    const cv=$('c'),cx=cv.getContext('2d');let lastT=-1;
+    (function loop(){requestAnimationFrame(loop);if(v.readyState<2||v.currentTime===lastT)return;lastT=v.currentTime;
+      const r=lm.detectForVideo(v,performance.now());cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);
+      const L2=r.landmarks&&r.landmarks[0],Wl=r.worldLandmarks&&r.worldLandmarks[0];
+      if(!L2||!Wl||(L2[27].visibility??1)<.4||(L2[28].visibility??1)<.4){P.seen=0;return}
+      const raw=computeFromWorld(Wl);if(raw==null)return;update(raw);P.seen=performance.now();
+      cx.lineWidth=5;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
+      [[11,23],[12,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[11,12],[23,24]].forEach(([a,b])=>{cx.beginPath();cx.moveTo(L2[a].x*cv.width,L2[a].y*cv.height);cx.lineTo(L2[b].x*cv.width,L2[b].y*cv.height);cx.stroke()});
+      [29,30,31,32].forEach(i=>{cx.beginPath();cx.arc(L2[i].x*cv.width,L2[i].y*cv.height,7,0,7);cx.fill()});
+    })();
+  }catch(e){console.log(e);$('state').textContent='אין מצלמה';$('tip').textContent='צריך לאשר גישה למצלמה, ולפתוח את הדף בכתובת https';}
+}
+$('begin').onclick=start;
+$('go').onclick=()=>{location.href='./index.html?cam=1'};
+
+// ---------- draw loop ----------
+let tilt=0,last=performance.now(),seenOnce=false;
+(function frame(){requestAnimationFrame(frame);const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+  const visible=now-P.seen<500&&P.base!=null;
+  const target=visible?P.edge:0;tilt+=(target-tilt)*Math.min(1,8*dt);
+  pivot.rotation.x=tilt*Math.PI/180; // + toe edge lifts the heel side, board digs on the toe side (toward viewer)
+  const a=Math.abs(tilt);toeEdge.material.emissiveIntensity=tilt>4?Math.min(1.2,a/15):0;heelEdge.material.emissiveIntensity=tilt<-4?Math.min(1.2,a/15):0;
+  pivot.position.y=.06+Math.sin(a*Math.PI/180)*W/2;
+  if(!visible){$('state').textContent=P.seen&&P.base==null?'עומדים רגע ישר…':'מחפש אותך…';$('deg').textContent='כל הגוף בתמונה, כולל כפות הרגליים';$('tip').textContent='';}
+  else{ if(!seenOnce){seenOnce=true;$('go').style.display='block'}
+    $('state').textContent=tilt>6?'בהונות':tilt<-6?'עקבים':'שטוח';$('state').style.color=tilt>6?'#16a34a':tilt<-6?'#ea580c':'#1d3557';
+    $('deg').textContent=Math.round(Math.abs(tilt))+'°';$('deg').style.color='#1d3557';
+    if(P.knee>168){$('tip').textContent='תכופפו ברכיים';$('tip').style.color='#b91c1c'}else if(a>28){$('tip').textContent='יותר מדי, תחזרו קצת למרכז';$('tip').style.color='#b91c1c'}else{$('tip').textContent='';}
+  }
+  // spray
+  const pos=spG.attributes.position.array;
+  for(let i=0;i<sprayN;i++){const life=spV[i*2+1];if(life>0){spV[i*2+1]-=dt;const vv=spV[i*2];vv.y-=4*dt;pos[i*3]+=vv.x*dt;pos[i*3+1]+=vv.y*dt;pos[i*3+2]+=vv.z*dt;if(pos[i*3+1]<0)spV[i*2+1]=0}
+    else if(a>8&&Math.random()<dt*a*.8){const side=Math.sign(tilt);pos[i*3]=(Math.random()-.5)*1.2;pos[i*3+1]=.02;pos[i*3+2]=side*(W/2+.02);spV[i*2]=new THREE.Vector3((Math.random()-.5)*.6,1+Math.random()*1.2,side*(.6+Math.random()*1.2));spV[i*2+1]=.8}
+    else pos[i*3+1]=-1}
+  spG.attributes.position.needsUpdate=true;
+  R.render(S,C);
+})();
+</script>
+</body>
+</html>

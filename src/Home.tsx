@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { SnowGame } from "@/components/game/SnowGame";
 
 const OPTIONS = [
+  { href: "./3d/camera.html", emoji: "📷", title: "גלישה עם מצלמה", text: "בלי קרש ובלי חיישנים: המצלמה עוקבת אחרי הרגליים והגוף, והקרש על המסך זז איתכם." },
   { href: "./3d/?mode=coach", emoji: "🏂", title: "שיעור עם מדריך", text: "מתחילים מהבסיס: עמידה, איזון, קצה עקב, קצה בהונות ועלה נושר. עם קול של מדריך." },
   { href: "./3d/", emoji: "🏔️", title: "גלישה בקולרסקי", text: "המסלול האמיתי בבנסקו בתלת־ממד. שולטים בהטיית הטלפון או על הקרש." },
   { href: "#video", emoji: "🎬", title: "משחק וידאו", text: "גלישה בקליפים מציאותיים. מטים את הטלפון כדי לשמור על איזון." },
