@@ -33,12 +33,17 @@
   <div style="font-size:56px">🏂</div>
   <h1>הקורס הראשון שלך</h1>
   <p>מדריך אישי בקול מלווה אותך משיעור לשיעור. המצלמה רואה את כפות הרגליים, והמדריך מחליט מתי ממשיכים ומתי חוזרים. בסוף הקורס אתם מוכנים ליום הראשון בשלג.</p>
+  <div id="prof" class="glass" style="width:min(560px,94vw);padding:12px 16px;text-align:right"><b>מי מתאמן?</b><div id="plist" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>
+   <div style="display:flex;gap:8px;margin-top:10px"><input id="pnew" placeholder="שם חדש" style="flex:1;font:600 17px system-ui;padding:8px 12px;border-radius:10px;border:0"><button id="padd" class="btn2" style="font-size:16px">+ הוספה</button></div></div>
   <div id="map" class="glass"></div>
   <p style="font-size:15px">📷 המצלמה רואה את הרגליים מהברכיים ומטה, כולל כפות הרגליים. הלפטופ על כיסא או על הרצפה, כשני מטר מכם. שלד ירוק יופיע על הרגליים.<br>🔒 הווידאו לא יוצא מהמכשיר. מתרגלים במקום פנוי. זה לא מחליף מדריך בשלג.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="begin" class="btn">מתחילים</button><button id="keys" class="btn2">בלי מצלמה (מקלדת)</button><button id="reset" class="btn2">מתחילים מחדש</button></div>
 </div>
 <div id="scene"></div>
 <div id="flash"></div>
+<div id="checks" class="glass" style="position:fixed;right:10px;top:150px;z-index:7;padding:10px 14px;font:600 15px/1.8 system-ui;display:none"></div>
+<div id="report" class="glass" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);z-index:15;padding:16px 18px;display:none;text-align:right"></div>
+<canvas id="dbg" width="360" height="140" style="position:fixed;left:10px;top:280px;width:min(36vw,300px);z-index:6;border-radius:10px;display:none"></canvas>
 <div id="cam"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
 <div id="seen">לא רואה רגליים</div>
 <div id="kb"></div>
@@ -62,7 +67,7 @@
  <div id="mS" dir="rtl" style="text-align:center;font:700 14px system-ui;margin-top:5px;min-height:18px"></div>
 </div>
 <div id="coach" class="glass"><div id="cN"></div><div id="cT">מתכוננים…</div><div id="bar"><i></i></div><div id="stars"></div>
-  <div style="margin-top:6px;display:flex;gap:8px;justify-content:center"><button id="again" class="btn2">שוב</button><button id="skip" class="btn2">דלג</button><button id="recal" class="btn2">כיול מחדש</button><button id="flip" class="btn2">↔ הפוך</button></div></div>
+  <div style="margin-top:6px;display:flex;gap:8px;justify-content:center"><button id="again" class="btn2">שוב</button><button id="skip" class="btn2">דלג</button><button id="recal" class="btn2">כיול מחדש</button><button id="gbtn" class="btn2">גרף</button><button id="flip" class="btn2">↔ הפוך</button></div></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -101,7 +106,7 @@ function heard(t){const has=(...w)=>w.some(x=>t.includes(x));$('kb').textContent
   if(has('דלג','הבא','תמשיך','קדימה')){if(CO.state==='between'&&CO.pause>999){CO.pause=0;if(!CO.after)CO.after=()=>{if(CO.L&&CO.di>=0)startDrill(CO.di,'again');else startLesson(CO.li)}}return $('skip').click()}
   if(has('כיול','תכייל'))return $('recal').click();
   if(has('לא מבין','לא הבנתי','מה לעשות','עזרה','תסביר')){const d=CO.cur;if(d&&d.vo)say(d.vo,{force:true});else if(CO.L)say(CO.L.intro,{force:true});return}
-  if(has('תקוע','לא זז')){for(const o of [FT.F,FT.B])if(o.raw!=null)o.base=o.raw;show('כיילתי מחדש. עומדים שטוח');return}
+  if(has('תקוע','לא זז')){rezero();show('כיילתי מחדש. עומדים שטוח');return}
   if(has('עצור','הפסקה','די')){CO.state='between';CO.pause=9999;CO.after=null;show('בהפסקה. אמרו "תמשיך" כדי לחזור');return}}
 // ================= snow sound (WebAudio) =================
 let AC,slideG,slideF,windG,scrapeG,scrapeF;
@@ -115,94 +120,155 @@ function snowSound(speed,scrape){if(!AC)return;const t=AC.currentTime;slideG.gai
   scrapeG.gain.setTargetAtTime(clamp(scrape*.18,0,.3),t,.05);scrapeF.frequency.setTargetAtTime(1800+scrape*1600,t,.05);windG.gain.setTargetAtTime(clamp((speed-1.5)*.04,0,.2),t,.2)}
 function thump(){if(!AC)return;const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(140,AC.currentTime);o.frequency.exponentialRampToValueAtTime(40,AC.currentTime+.35);g.gain.setValueAtTime(.6,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.45);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.5);try{navigator.vibrate&&navigator.vibrate([80,40,160])}catch(e){}}
 
-// ================= input: feet from the camera, or keyboard =================
-let flip=1;try{flip=+localStorage.getItem('kol-flip')||1}catch(e){}
-const FT={F:{raw:null,base:null,s:[],e:0,toe:null,heel:null},B:{raw:null,base:null,s:[],e:0,toe:null,heel:null}};
-const CAL={on:false,step:'',t:0,buf:{F:[],B:[]}};const med=a=>{const q=[...a].sort((x,y)=>x-y);return q[q.length>>1]};
-const IN={mode:'none',seen:0,conf:0,eF:0,eB:0,e:0};
-function upFoot(o,raw){if(raw==null)return;o.raw=o.raw==null?raw:o.raw*.6+raw*.4;
-  if(o.base==null){o.s.push(o.raw);if(o.s.length>=15){const q=[...o.s].sort((a,b)=>a-b);o.base=q[q.length>>1]}return}
-  const d=o.raw-o.base;let e;
-  if(o.toe!=null&&o.heel!=null&&Math.sign(o.toe)!==Math.sign(o.heel)){e=Math.sign(d)===Math.sign(o.toe)?d/o.toe*20:-d/o.heel*20}else e=d*flip;
-  if(!CAL.on&&Math.abs(e)<4)o.base+=d*.004;o.e=clamp(e,-30,30)}
-const resetFeet=()=>{for(const k in FT)Object.assign(FT[k],{raw:null,base:null,s:[],e:0})};
-function calTick(dt){if(!CAL.on)return;const F=FT.F,B=FT.B;if(F.raw==null&&B.raw==null)return;CAL.t+=dt;
-  for(const k of ['F','B'])if(FT[k].raw!=null){CAL.buf[k].push(FT[k].raw);if(CAL.buf[k].length>40)CAL.buf[k].shift()}
-  const steps={flat:{t:'כיול: עומדים שטוח, רגליים רגועות',vo:'balance',next:'toe',dur:3.5},toe:{t:'כיול: עולים על הבהונות, כמה שנוח, ומחזיקים',vo:'toe',next:'heel',dur:4},heel:{t:'כיול: עכשיו על העקבים, הבהונות למעלה, ומחזיקים',vo:'heel',next:'done',dur:4}};
-  const st=steps[CAL.step];$('cN').textContent='כיול אישי · 10 שניות';bar(CAL.t/st.dur);
-  if(CAL.t>=st.dur){for(const k of ['F','B']){const o=FT[k],m=CAL.buf[k].length?med(CAL.buf[k].slice(-15)):null;if(m==null)continue;if(CAL.step==='flat'){o.base=m;o.s=[]}else if(CAL.step==='toe')o.toe=m-o.base;else o.heel=m-o.base}
-    CAL.buf={F:[],B:[]};CAL.t=0;CAL.step=st.next;
-    if(CAL.step==='done'){const ok=['F','B'].some(k=>FT[k].toe!=null&&FT[k].heel!=null&&Math.sign(FT[k].toe)!==Math.sign(FT[k].heel)&&Math.abs(FT[k].toe)>.8&&Math.abs(FT[k].heel)>.8);
-      for(const k of ['F','B']){const o=FT[k];if(!(o.toe!=null&&o.heel!=null&&Math.sign(o.toe)!==Math.sign(o.heel)&&Math.abs(o.toe)>.8&&Math.abs(o.heel)>.8)){o.toe=o.heel=null}}
-      CAL.on=false;try{localStorage.setItem('kol-cal',JSON.stringify({F:[FT.F.toe,FT.F.heel],B:[FT.B.toe,FT.B.heel]}))}catch(e){}
-      show(ok?'הכיול הצליח! עכשיו כל תנועה שלכם זזה על המד למטה':'הכיול לא ברור. נסו להזיז את המצלמה כך שכפות הרגליים יהיו גדולות בתמונה');CAL.done&&CAL.done();return}
-    show(steps[CAL.step].t);say(steps[CAL.step].vo,{force:true})}}
-function startCal(done){CAL.on=true;CAL.step='flat';CAL.t=0;CAL.buf={F:[],B:[]};CAL.done=done;show('כיול: עומדים שטוח, רגליים רגועות');say('balance',{force:true})}
-$('flip').onclick=()=>{flip=-flip;try{localStorage.setItem('kol-flip',flip)}catch(e){};resetFeet()};
-let shinMax=0;
-function feetFromPose(L,Wd,Ht){const vis=i=>(L[i].visibility??1),ok=i=>vis(i)>.3;
-  const foot=(k,a,h,t)=>{if(!ok(h)||!ok(t)||!ok(a))return null;const shin=ok(k)?Math.hypot((L[k].x-L[a].x)*Wd,(L[k].y-L[a].y)*Ht):0;if(shin>shinMax)shinMax=shin;const ref=Math.max(shin,shinMax*.9,40);
-    return {v:((L[t].y-L[h].y)*Ht)/ref*110,y:L[a].y*Ht}};
-  const l=foot(25,27,29,31),r=foot(26,28,30,32);IN.conf=[27,28,29,30,31,32].reduce((s,i)=>s+vis(i),0)/6;
-  if(!l&&!r)return false;let F=l,B=r;if(l&&r&&r.y>l.y+8){F=r;B=l}upFoot(FT.F,F?F.v:null);upFoot(FT.B,B?B.v:null);return true}
-// ---- feet only: bright socks. Tap a sock in the camera picture; each sock's angle is tracked on its own ----
-const SK={on:false,h:0,cv:document.createElement('canvas'),blobs:[]};SK.cv.width=160;SK.cv.height=120;const skx=SK.cv.getContext('2d',{willReadFrequently:true});
-const hsv=(r,g,b)=>{r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m;let h=0;if(d){h=M===r?((g-b)/d)%6:M===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,M?d/M:0,M]};
-try{localStorage.removeItem('kol-sock')}catch(e){}
-$('cam').addEventListener('click',ev=>{const v=$('v');if(v.readyState<2)return;const rc=$('cam').getBoundingClientRect(),u=1-(ev.clientX-rc.left)/rc.width,w=(ev.clientY-rc.top)/rc.height;
-  skx.drawImage(v,0,0,160,120);const px=clamp(Math.round(u*160),2,157),py=clamp(Math.round(w*120),2,117),d=skx.getImageData(px-2,py-2,5,5).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}
-  const n=d.length/4,[h,sa]=hsv(r/n,g/n,b/n);if(sa<.28){show('הצבע לא בולט מספיק. נסו גרביים צבעוניות (כתום, ירוק, ורוד)');return}
-  SK.on=true;SK.h=h;SK.s=sa;SK.tr=[];resetFeet();show('עוקב אחרי הגרביים ✓')});
-// steady sock tracking: wider colour window that follows the light, holes filled, each sock followed by position, smoothed, held through short dropouts
-SK.tr=SK.tr||[];SK.s=SK.s||.5;
-function sockFeet(v){skx.drawImage(v,0,0,160,120);const d=skx.getImageData(0,0,160,120).data,N=160*120,M=new Uint8Array(N);
-  const sMin=Math.max(.2,SK.s*.45);let hs=0,hc=0;
-  for(let i=0;i<N;i++){const [h,sa,va]=hsv(d[i*4],d[i*4+1],d[i*4+2]),dh=Math.min(Math.abs(h-SK.h),360-Math.abs(h-SK.h));if(dh<24&&sa>sMin&&va>.15){M[i]=1;hs+=(((h-SK.h+540)%360)-180);hc++}}
-  if(hc>80)SK.h=(SK.h+hs/hc*.05+360)%360; // follow slow light changes
-  // fill small holes: 3x3 close (dilate then erode)
-  const D=new Uint8Array(N);for(let y=1;y<119;y++)for(let x=1;x<159;x++){const i=y*160+x;D[i]=M[i]|M[i-1]|M[i+1]|M[i-160]|M[i+160]|M[i-161]|M[i-159]|M[i+159]|M[i+161]}
-  const E=new Uint8Array(N);for(let y=1;y<119;y++)for(let x=1;x<159;x++){const i=y*160+x;E[i]=D[i]&D[i-1]&D[i+1]&D[i-160]&D[i+160]}
-  const lab=new Int32Array(N),blobs=[];let id=0;const st=[];
-  for(let i=0;i<N;i++){if(!E[i]||lab[i])continue;id++;let n=0,sx=0,sy=0,xx=0,yy=0,xy=0;st.push(i);lab[i]=id;
-    while(st.length){const j=st.pop(),x=j%160,y=(j/160)|0;n++;sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;
-      for(const k of [j-1,j+1,j-160,j+160]){if(k<0||k>=N||!E[k]||lab[k])continue;if((k%160===0&&j%160===159)||(k%160===159&&j%160===0))continue;lab[k]=id;st.push(k)}}
-    if(n>=40){const mx=sx/n,my=sy/n,a=xx/n-mx*mx,c=yy/n-my*my,b=xy/n-mx*my;blobs.push({n,mx,my,ang:.5*Math.atan2(2*b,a-c)*180/Math.PI})}}
-  blobs.sort((p,q)=>q.n-p.n);const cand=blobs.slice(0,2);const now=performance.now();
-  // match to the two tracked socks by nearest position
-  if(SK.tr.length<2&&cand.length===2){cand.sort((p,q)=>p.mx-q.mx);SK.tr=cand.map(c=>({...c,t:now}))}
-  else if(SK.tr.length===2){const used=new Set();for(const tr of SK.tr){let best=null,bd=1e9;cand.forEach((c,ci)=>{if(used.has(ci))return;const dd=Math.hypot(c.mx-tr.mx,c.my-tr.my);if(dd<bd){bd=dd;best=ci}});
-      if(best!=null&&bd<45){used.add(best);const c=cand[best];let a=c.ang;while(a-tr.ang>90)a-=180;while(a-tr.ang<-90)a+=180;
-        tr.mx+=(c.mx-tr.mx)*.5;tr.my+=(c.my-tr.my)*.5;tr.n+=(c.n-tr.n)*.3;tr.ang+=(a-tr.ang)*.45;tr.t=now}}}
-  else if(cand.length===1&&SK.tr.length<2){SK.tr=[{...cand[0],t:now}]}
-  // drop a sock only after 0.8 s unseen
-  SK.tr=SK.tr.filter(tr=>now-tr.t<800);SK.blobs=SK.tr;if(!SK.tr.length)return false;
-  IN.conf=Math.min(1,SK.tr.filter(tr=>now-tr.t<100).length/2);
-  const live=SK.tr.filter(tr=>now-tr.t<800);if(live.length===2){upFoot(FT.F,live[0].ang);upFoot(FT.B,live[1].ang)}else{upFoot(FT.F,live[0].ang);upFoot(FT.B,live[0].ang)}
-  return true}
+// ================= input engine: profiles, filtering, calibration =================
+// Signal per foot (from the pose model, image space): heel height above the toes, in % of shin length,
+// plus 0.4 x the knee-ankle-toe angle. Filtered with a One-Euro filter (quiet at rest, quick when moving).
+// Calibration maps it, per foot and per person, to -100% (full heel edge) .. 0 (flat) .. +100% (full toe edge).
+const med=a=>{const q=[...a].sort((x,y)=>x-y);return q.length?q[q.length>>1]:0};
+const stdev=a=>{if(a.length<2)return 0;const m=a.reduce((s,x)=>s+x,0)/a.length;return Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/a.length)};
+class OneEuro{constructor(mc=1.2,b=.04,dc=1){this.mc=mc;this.b=b;this.dc=dc;this.x=null;this.dx=0;this.t=0}
+  al(c,dt){const r=2*Math.PI*c*dt;return r/(r+1)}
+  f(x,t){if(this.x==null){this.x=x;this.t=t;return x}const dt=Math.max(1e-3,(t-this.t)/1000);this.t=t;
+    const dx=(x-this.x)/dt;this.dx+=(dx-this.dx)*this.al(this.dc,dt);const c=this.mc+this.b*Math.abs(this.dx);this.x+=(x-this.x)*this.al(c,dt);return this.x}
+  reset(){this.x=null;this.dx=0}}
+const SIDE={L:{k:25,a:27,h:29,t:31,f:new OneEuro(.7,.05),raw:null,vis:0,shin:0,ts:0},R:{k:26,a:28,h:30,t:32,f:new OneEuro(.7,.05),raw:null,vis:0,shin:0,ts:0}};
+const IN={mode:'none',seen:0,conf:0,eF:0,eB:0,e:0,pF:0,pB:0,ok:false};
+const LAST={L:null,W:640,H:480,n:0,luma:128,knee:[]};
+// ---- profiles
+let PROFILES={},PNAME=null;try{const o=JSON.parse(localStorage.getItem('kol-profiles')||'{}');PROFILES=o.p||{};PNAME=o.last||null}catch(e){}
+const saveProfiles=()=>{try{localStorage.setItem('kol-profiles',JSON.stringify({p:PROFILES,last:PNAME}))}catch(e){}};
+const prof=()=>PNAME?(PROFILES[PNAME]||(PROFILES[PNAME]={cal:null,prog:{}})):{cal:null,prog:{}};
+let CALD=null; // {L:{base,toe,heel,noise},R:{...},front:'L'|'R',report:{...}}
+// ---- measuring one frame
+function measure(L,W,H){const now=performance.now();let any=false;LAST.L=L;LAST.W=W;LAST.H=H;
+  for(const k of ['L','R']){const s=SIDE[k],v=i=>L[i].visibility??1,P=i=>[L[i].x*W,L[i].y*H];s.vis=Math.min(v(s.a),v(s.h),v(s.t));
+    if(s.vis<.5)continue;
+    const kn=v(s.k)>.5;if(kn){const [kx,ky]=P(s.k),[ax,ay]=P(s.a),sh=Math.hypot(kx-ax,ky-ay);s.shin=s.shin?s.shin*.9+sh*.1:sh}
+    const ref=Math.max(s.shin,30),[hx,hy]=P(s.h),[tx,ty]=P(s.t),[ax0,ay0]=P(s.a),hg=(ty-hy)/ref*100+(ty-ay0)/ref*100;
+    let ank=0;if(kn){const [kx,ky]=P(s.k),[ax,ay]=P(s.a),u=[kx-ax,ky-ay],w=[tx-ax,ty-ay];ank=Math.acos(clamp((u[0]*w[0]+u[1]*w[1])/(Math.hypot(...u)*Math.hypot(...w)+1e-9),-1,1))*180/Math.PI}
+    s.raw=s.f.f(hg,now);s.ts=now;any=true}
+  if(L[25]&&(L[25].visibility??1)>.5){LAST.knee.push(L[25].y);if(LAST.knee.length>30)LAST.knee.shift()}
+  return any}
+const live=()=>{const now=performance.now();return ['L','R'].filter(k=>SIDE[k].raw!=null&&now-SIDE[k].ts<400&&SIDE[k].vis>=.5)};
+// ---- calibrated position of one foot, in % (-heel .. +toe)
+function pct(k,c=CALD&&CALD[k]){const s=SIDE[k];if(s.raw==null||!c)return 0;let d=s.raw-c.base;const dz=2.5*c.noise;
+  if(Math.abs(d)<dz)return 0;d-=Math.sign(d)*dz;const tD=c.toe-c.base,hD=c.heel-c.base;
+  const p=Math.sign(d)===Math.sign(tD)?Math.abs(d)/Math.max(.5,Math.abs(tD)-dz)*100:-Math.abs(d)/Math.max(.5,Math.abs(hD)-dz)*100;return clamp(p,-130,130)}
+function rezero(){if(!CALD)return;for(const k of ['L','R'])if(SIDE[k].raw!=null)CALD[k].base=SIDE[k].raw}
+// ---- setup checks: legs visible, feet big enough, light, camera steady, one person
+function checks(){const L=LAST.L,H=LAST.H;const r={legs:false,size:false,light:LAST.luma>=60,steady:false,one:LAST.n<=1};
+  if(L&&performance.now()-Math.max(SIDE.L.ts,SIDE.R.ts)<600){const v=i=>L[i].visibility??0;r.legs=[25,26,27,28,29,30,31,32].every(i=>v(i)>.55);
+    const sh=Math.max(SIDE.L.shin,SIDE.R.shin);r.size=sh>=.12*H;r.steady=LAST.knee.length>=15&&stdev(LAST.knee)<.012}
+  return r}
+const CHECK_TXT={legs:['רואה ברכיים, קרסוליים, עקבים ובהונות','לא רואה את כל הרגל: ברכיים עד אצבעות'],size:['הרגליים גדולות מספיק','קרבו את המצלמה, הרגליים קטנות מדי'],light:['יש מספיק אור','חשוך מדי, הדליקו אור'],steady:['יציב','המצלמה או הגוף זזים, עמדו רגע בשקט'],one:['אדם אחד בתמונה','יש עוד מישהו בתמונה']};
+function drawChecks(r){const el=$('checks');if(!r){el.style.display='none';return}el.style.display='block';
+  el.innerHTML='<b>בדיקת מצלמה</b>'+Object.keys(CHECK_TXT).map(k=>`<div style="color:${r[k]?'#86efac':'#fca5a5'}">${r[k]?'●':'○'} ${CHECK_TXT[k][r[k]?0:1]}</div>`).join('')}
+// ---- calibration state machine
+const CAL={on:false,step:'',t:0,hold:0,buf:{L:[],R:[]},tries:0,zone:null,key:'flat',quick:false,done:null,res:null,tmp:null,verify:null,spoke:''};
+function speakOnce(step,k){if(CAL.spoke!==step){CAL.spoke=step;say(k,{force:true})}}
+function calMsg(t,n){show(t,n??(CAL.quick?'בדיקה מהירה':'כיול רגליים'))}
+function startCal(done,quick){Object.assign(CAL,{on:true,step:'setup',t:0,hold:0,buf:{L:[],R:[]},tries:0,zone:null,quick:!!quick,done,res:{},tmp:{},verify:null,spoke:''});CO.state='cal';calMsg('בודקים את המצלמה')}
+function calNext(step){Object.assign(CAL,{step,t:0,hold:0,buf:{L:[],R:[]}})}
+function collect(){for(const k of live()){CAL.buf[k].push(SIDE[k].raw);if(CAL.buf[k].length>240)CAL.buf[k].shift()}}
+function calTick(dt){if(!CAL.on)return;CAL.t+=dt;const lv=live();
+  if(CAL.step==='setup'){const r=checks();drawChecks(r);const ok=Object.values(r).every(Boolean);CAL.zone=null;
+    calMsg(ok?'מעולה, הכל ירוק. עומדים בשקט…':'מסדרים את המצלמה עד שהכל ירוק');bar(CAL.hold/1.5);CAL.hold=ok?CAL.hold+dt:0;
+    if(CAL.hold>=1.5){drawChecks(null);calNext('still');speakOnce('still','balance')}return}
+  if(!lv.length){calMsg('לא רואה את הרגליים. חוזרים לבדיקת מצלמה');if(CAL.t>2){drawChecks(null);calNext('setup')}return}
+  if(CAL.step==='still'){collect();CAL.zone=[-1,1];CAL.key='flat';calMsg('עומדים שטוח ורגוע, בלי לזוז');const need=CAL.quick?2:3;bar(CAL.t/need);
+    if(CAL.t>=need){for(const k of ['L','R']){const b=CAL.buf[k];if(b.length<10)continue;const n=Math.max(.3,stdev(b.slice(-40)));
+        CAL.tmp[k]=Object.assign(CAL.tmp[k]||{},{base:med(b.slice(-40)),noise:n})}
+      if(CAL.quick&&CALD){for(const k of ['L','R'])if(CAL.tmp[k]){CALD[k].base=CAL.tmp[k].base;CALD[k].noise=Math.max(CAL.tmp[k].noise,CALD[k].noise*.7)}startVerify(2);return}
+      calNext('toe');speakOnce('toe','toe')}return}
+  if(CAL.step==='toe'||CAL.step==='heel'){collect();const toe=CAL.step==='toe';CAL.zone=toe?[10,30]:[-30,-10];CAL.key=toe?'toe':'heel';
+    // wait until the feet clearly leave the flat position, then hold for 1.5 s
+    const dep=['L','R'].filter(k=>CAL.tmp[k]&&SIDE[k].raw!=null&&Math.abs(SIDE[k].raw-CAL.tmp[k].base)>Math.max(4*CAL.tmp[k].noise,2));
+    const steady=dep.length&&dep.every(k=>{const b=CAL.buf[k].slice(-10);return b.length>=8&&stdev(b)<Math.max(1.5*CAL.tmp[k].noise,.6)});
+    if(dep.length&&steady){CAL.hold+=dt;calMsg(toe?'מחזיקים על הבהונות…':'מחזיקים על העקבים…');bar(CAL.hold/1.5)}else if(dep.length){calMsg('יופי, עכשיו מחזיקים בלי לזוז');bar(CAL.hold/1.5)}else{CAL.hold=Math.max(0,CAL.hold-dt*.5);calMsg(toe?'עולים על הבהונות: העקבים למעלה, כמה שנוח, ומחזיקים':'עכשיו על העקבים: האצבעות למעלה, כאילו יושבים על כיסא נמוך');bar(0)}
+    if(CAL.hold>=1.5){for(const k of ['L','R'])if(CAL.tmp[k]&&CAL.buf[k].length>=10)CAL.tmp[k][CAL.step]=med(CAL.buf[k].slice(-25));
+      if(toe){calNext('heel');speakOnce('heel','heel');return}
+      // quality gate: opposite directions, movement well above the noise
+      const bad=[];for(const k of ['L','R']){const c=CAL.tmp[k];if(!c||c.toe==null||c.heel==null){bad.push(k);continue}
+        const tD=c.toe-c.base,hD=c.heel-c.base;c.snrT=Math.abs(tD)/c.noise;c.snrH=Math.abs(hD)/c.noise;if(Math.sign(tD)===Math.sign(hD)||c.snrT<5||c.snrH<4)bad.push(k)}
+      if(bad.length===2){CAL.tries++;if(CAL.tries>=3){calMsg('המצלמה לא רואה מספיק את התנועה. קרבו אותה לרגליים');drawChecks(checks());calNext('setup');CAL.tries=0;return}
+        calMsg('לא ראיתי הבדל ברור בין בהונות לעקבים. עוד פעם, עם תנועה קצת יותר גדולה');calNext('toe');CAL.spoke='';setTimeout(()=>speakOnce('toe','toe'),1500);return}
+      // a foot that failed borrows the other foot's calibration
+      if(bad.length===1){const g=bad[0]==='L'?'R':'L';CAL.tmp[bad[0]]={...CAL.tmp[g]}}
+      CAL.res.snr={L:+CAL.tmp.L.snrT.toFixed(1),R:+CAL.tmp.R.snrT.toFixed(1)};CALD={L:{...CAL.tmp.L},R:{...CAL.tmp.R},front:'L'};calNext('front');CAL.spoke='';return}
+    if(CAL.t>12){CAL.t=0;CAL.to=(CAL.to||0)+1;if(CAL.to>=2){CAL.to=0;calMsg('התנועה קטנה מדי בשביל המצלמה. קרבו את המצלמה לרגליים');calNext('setup');return}calMsg(toe?'לא ראיתי את העקבים עולים. מרימים את העקבים ומחזיקים':'לא ראיתי את האצבעות עולות. מרימים את האצבעות ומחזיקים')}return}
+  if(CAL.step==='front'){CAL.zone=[10,30];CAL.key='toe';calMsg('רק הרגל הקדמית: מרימים את העקב שלה, השנייה נשארת שטוחה');
+    const pl=Math.max(0,pct('L')),pr=Math.max(0,pct('R')),mx=Math.max(pl,pr);if(CAL.t>1&&mx>45){CAL.hold+=dt;CAL.tmp.f=(CAL.tmp.f||[]);CAL.tmp.f.push([pl,pr])}bar(CAL.hold/1.2);
+    if(CAL.hold>=1.2){const a=CAL.tmp.f,l=a.reduce((s,x)=>s+x[0],0),r=a.reduce((s,x)=>s+x[1],0);CALD.front=l>=r?'L':'R';const x=Math.min(l,r)/Math.max(l,r);CAL.res.crosstalk=+x.toFixed(2);
+      if(x>.7&&CAL.tries<1){CAL.tries++;CAL.tmp.f=[];CAL.hold=0;calMsg('שתי הרגליים זזו ביחד. רק הקדמית, השנייה שטוחה');return}
+      startVerify(6)}
+    if(CAL.t>15){startVerify(6)}return}
+  if(CAL.step==='verify'){const V=CAL.verify,tg=V.list[V.i],p=(IN.pF+IN.pB)/2;
+    const inB=tg===100?p>=78:tg===-100?p<=-78:Math.abs(p-tg)<=18;CAL.zone=tg===100?[16,30]:tg===-100?[-30,-16]:[(tg-15)/5,(tg+15)/5];CAL.key=tg>0?'toe':'heel';
+    calMsg(`תפסו את האור: ${tg>0?'בהונות':'עקבים'} ${Math.abs(tg)}%  (${V.i+1}/${V.list.length})`,CAL.quick?'בדיקה מהירה':'בדיקת דיוק');
+    V.t+=dt;if(inB){V.h+=dt}else V.h=Math.max(0,V.h-dt);bar(V.h/.6);
+    if(V.h>=.6||V.t>=8){V.res.push({tg,hit:V.h>=.6,time:+V.t.toFixed(2)});if(V.h>=.6)say('good',{gap:1500});V.i++;V.t=0;V.h=0;
+      if(V.i>=V.list.length)finishCal()}return}}
+function startVerify(n){const all=[30,60,100,-30,-60,-100];let list=n===2?[60,-60]:all.sort(()=>Math.random()-.5);CAL.verify={list,i:0,t:0,h:0,res:[]};calNext('verify');CAL.step='verify'}
+function finishCal(){const V=CAL.verify,hits=V.res.filter(r=>r.hit).length,score=hits/V.res.length,t=V.res.filter(r=>r.hit).map(r=>r.time);
+  CAL.res.accuracy=+score.toFixed(2);CAL.res.meanTime=t.length?+(t.reduce((a,b)=>a+b,0)/t.length).toFixed(2):null;CAL.res.verify=V.res;CAL.zone=null;
+  if(CAL.quick&&score<1){CAL.quick=false;calMsg('משהו השתנה מאז הפעם הקודמת. עושים כיול מלא');calNext('still');return}
+  if(!CAL.quick&&score<.8){CAL.tries++;if(CAL.tries<2){calMsg(`הדיוק ${Math.round(score*100)}%. נכייל שוב בשביל דיוק טוב יותר`);calNext('still');CAL.spoke='';return}}
+  const rep={profile:PNAME,date:new Date().toISOString(),front:CALD.front,accuracy:CAL.res.accuracy,meanTimeSec:CAL.res.meanTime,crosstalk:CAL.res.crosstalk??null,
+    L:{noise:+CALD.L.noise.toFixed(2),toeRange:+(CALD.L.toe-CALD.L.base).toFixed(1),heelRange:+(CALD.L.heel-CALD.L.base).toFixed(1)},
+    R:{noise:+CALD.R.noise.toFixed(2),toeRange:+(CALD.R.toe-CALD.R.base).toFixed(1),heelRange:+(CALD.R.heel-CALD.R.base).toFixed(1)},verify:CAL.res.verify,quick:CAL.quick};
+  CALD.report=rep;prof().cal=CALD;saveProfiles();CAL.on=false;showReport(rep)}
+function showReport(rep){const el=$('report');const ok=rep.accuracy>=.8;const snr=s=>Math.abs(s.toeRange/s.noise).toFixed(0);
+  el.innerHTML=`<h3 style="margin:0 0 8px">${ok?'✅ הכיול הצליח':'⚠️ הכיול חלש'} · ${rep.profile||''}</h3>
+  <table style="width:100%;border-collapse:collapse;font-size:15px;text-align:center"><tr style="opacity:.7"><td></td><td>רגל שמאל</td><td>רגל ימין</td></tr>
+  <tr><td style="text-align:right">רעש במנוחה</td><td>${rep.L.noise}</td><td>${rep.R.noise}</td></tr>
+  <tr><td style="text-align:right">טווח בהונות</td><td>${rep.L.toeRange}</td><td>${rep.R.toeRange}</td></tr>
+  <tr><td style="text-align:right">טווח עקבים</td><td>${rep.L.heelRange}</td><td>${rep.R.heelRange}</td></tr>
+  <tr><td style="text-align:right">אות מול רעש</td><td>×${snr(rep.L)}</td><td>×${snr(rep.R)}</td></tr></table>
+  <div style="margin:8px 0;font-size:15px">דיוק: <b>${Math.round(rep.accuracy*100)}%</b> · זמן תגובה: <b>${rep.meanTimeSec??'–'} ש׳</b> · רגל קדמית: <b>${rep.front==='L'?'שמאל':'ימין'}</b>${rep.crosstalk!=null?` · זליגה בין רגליים: <b>${Math.round(rep.crosstalk*100)}%</b>`:''}</div>
+  <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" id="repGo" style="font-size:18px;padding:10px 26px">ממשיכים</button><button class="btn2" id="repAgain">כיול מחדש</button><button class="btn2" id="repCopy">העתק דוח לקלוד</button></div>`;
+  el.style.display='block';
+  $('repGo').onclick=()=>{el.style.display='none';CAL.done&&CAL.done()};
+  $('repAgain').onclick=()=>{el.style.display='none';startCal(CAL.done,false)};
+  $('repCopy').onclick=()=>{const t=JSON.stringify(rep);navigator.clipboard?.writeText(t).then(()=>{$('repCopy').textContent='הועתק ✓ הדביקו בצ׳אט'}).catch(()=>{prompt('העתיקו:',t)})}}
+// ---- live debug graph (button "גרף")
+const DBG={on:false,h:[]};
+function drawDbg(){const c=$('dbg');if(!DBG.on){c.style.display='none';return}c.style.display='block';const g=c.getContext('2d'),w=c.width,h=c.height;DBG.h.push([IN.pF,IN.pB]);if(DBG.h.length>360)DBG.h.shift();
+  g.clearRect(0,0,w,h);g.fillStyle='rgba(13,27,42,.85)';g.fillRect(0,0,w,h);g.strokeStyle='rgba(255,255,255,.25)';[0,.25,.5,.75,1].forEach(f=>{g.beginPath();g.moveTo(0,f*h);g.lineTo(w,f*h);g.stroke()});
+  const Y=p=>h/2-p/130*h/2;[['#fff',0],['#94a3b8',1]].forEach(([col,i])=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();DBG.h.forEach((v,j)=>{const x=j/360*w;j?g.lineTo(x,Y(v[i])):g.moveTo(x,Y(v[i]))});g.stroke()});
+  g.fillStyle='#fff';g.font='11px system-ui';g.fillText('קדמית (לבן) / אחורית (אפור) · +100 בהונות, -100 עקבים',6,12);
+  const s=SIDE.L,t=SIDE.R;g.fillText(`raw L ${s.raw?.toFixed(1)??'-'}  R ${t.raw?.toFixed(1)??'-'} · vis ${s.vis.toFixed(2)}/${t.vis.toFixed(2)} · luma ${LAST.luma|0}`,6,h-6)}
+// ---- camera + pose model
 async function cameraOn(){
   const v=$('v');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});await v.play();
   let lm=null;IN.mode='cam';
-  const loadPose=async()=>{const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
   const fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-  lm=await V.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.3,minPosePresenceConfidence:.3,minTrackingConfidence:.3})};loadPose().catch(e=>console.log('pose model unavailable',e));
-  const cv=$('c'),cx=cv.getContext('2d');let lastT=-1;
-  (function loop(){requestAnimationFrame(loop);if(v.readyState<2||v.currentTime===lastT)return;lastT=v.currentTime;
-    cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);const r=SK.on||!lm?{}:lm.detectForVideo(v,performance.now()),L=r.landmarks&&r.landmarks[0];
-    if(SK.on){if(sockFeet(v))IN.seen=performance.now();const k=cv.width/160;cx.lineWidth=6;cx.strokeStyle='#37d67a';SK.blobs.forEach((b,i)=>{const r=Math.sqrt(b.n)*k*.7,dx=Math.cos(b.ang*D2R)*r,dy=Math.sin(b.ang*D2R)*r;cx.beginPath();cx.ellipse(b.mx*k,b.my*k,r,r*.45,b.ang*D2R,0,7);cx.stroke();cx.beginPath();cx.moveTo(b.mx*k-dx,b.my*k-dy);cx.lineTo(b.mx*k+dx,b.my*k+dy);cx.stroke()});return}
-    if(!L){IN.conf=0;return}
-    // smooth the skeleton so it does not shake
-    if(!SK.prevL)SK.prevL=L.map(p=>({...p}));else L.forEach((p,i)=>{const q=SK.prevL[i];q.x+=(p.x-q.x)*.45;q.y+=(p.y-q.y)*.45;q.visibility=p.visibility});const Ls=SK.prevL;
-    if(feetFromPose(Ls,cv.width,cv.height))IN.seen=performance.now();
+  lm=await V.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:2,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
+  const cv=$('c'),cx=cv.getContext('2d'),lc=document.createElement('canvas');lc.width=32;lc.height=24;const lg=lc.getContext('2d',{willReadFrequently:true});let lastT=-1,lumaT=0;
+  (function loop(){requestAnimationFrame(loop);if(v.readyState<2||v.currentTime===lastT)return;lastT=v.currentTime;const now=performance.now();
+    if(now-lumaT>500){lumaT=now;lg.drawImage(v,0,0,32,24);const d=lg.getImageData(0,0,32,24).data;let s=0;for(let i=0;i<d.length;i+=4)s+=.3*d[i]+.59*d[i+1]+.11*d[i+2];LAST.luma=s/(d.length/4)}
+    cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);
+    const r=lm.detectForVideo(v,now),all=r.landmarks||[];LAST.n=all.length;if(!all.length){IN.conf=0;return}
+    // the person whose feet are biggest in the picture
+    const L=all.slice().sort((a,b)=>Math.abs(b[25].y-b[27].y)-Math.abs(a[25].y-a[27].y))[0];
+    if(measure(L,cv.width,cv.height))IN.seen=now;
     cx.lineWidth=6;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
-    [[23,25],[24,26],[25,27],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[23,24]].forEach(([a,b])=>{if((Ls[a].visibility??1)<.3||(Ls[b].visibility??1)<.3)return;cx.beginPath();cx.moveTo(Ls[a].x*cv.width,Ls[a].y*cv.height);cx.lineTo(Ls[b].x*cv.width,Ls[b].y*cv.height);cx.stroke()});
-    [25,26,27,28,29,30,31,32].forEach(i=>{if((Ls[i].visibility??1)<.3)return;cx.beginPath();cx.arc(Ls[i].x*cv.width,Ls[i].y*cv.height,8,0,7);cx.fill()})})()}
-// keyboard: ↑ toes, ↓ heels (hold Shift for more), A = release the front foot, D = release the back foot
-const K={};addEventListener('keydown',e=>{K[e.code]=1});addEventListener('keyup',e=>{K[e.code]=0});
-function keyInput(dt){let t=((K.ArrowUp?1:0)-(K.ArrowDown?1:0))*(K.ShiftLeft||K.ShiftRight?24:18)+((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*6;
-  const f=t*(K.KeyA?.35:1),b=t*(K.KeyD?.35:1);FT.F.e+=(f-FT.F.e)*Math.min(1,6*dt);FT.B.e+=(b-FT.B.e)*Math.min(1,6*dt);FT.F.base=FT.B.base=0;IN.seen=performance.now();IN.conf=1}
-function readInput(dt){if(IN.mode==='keys')keyInput(dt);else calTick(dt);const ok=performance.now()-IN.seen<500&&FT.F.base!=null&&FT.B.base!=null;
-  IN.ok=ok;IN.eF=ok?FT.F.e:0;IN.eB=ok?FT.B.e:0;IN.e=(IN.eF+IN.eB)/2;return ok}
+    [[23,25],[24,26],[25,27],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[23,24]].forEach(([a,b])=>{if((L[a].visibility??1)<.5||(L[b].visibility??1)<.5)return;cx.beginPath();cx.moveTo(L[a].x*cv.width,L[a].y*cv.height);cx.lineTo(L[b].x*cv.width,L[b].y*cv.height);cx.stroke()});
+    [25,26,27,28,29,30,31,32].forEach(i=>{if((L[i].visibility??1)<.5)return;cx.fillStyle=i===29||i===30?'#ff8a3d':i===31||i===32?'#37d67a':'#fff';cx.beginPath();cx.arc(L[i].x*cv.width,L[i].y*cv.height,8,0,7);cx.fill()})})()}
+// ---- keyboard (testing without a camera): ↑ toes, ↓ heels, ← → light edge, Shift more, A/D release a foot
+const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.code==='KeyG'){DBG.on=!DBG.on}});addEventListener('keyup',e=>{K[e.code]=0});
+function keyInput(dt){const t=((K.ArrowUp?1:0)-(K.ArrowDown?1:0))*(K.ShiftLeft||K.ShiftRight?24:18)+((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*6;
+  const f=t*(K.KeyA?.35:1),b=t*(K.KeyD?.35:1);IN.eF+=(f-IN.eF)*Math.min(1,6*dt);IN.eB+=(b-IN.eB)*Math.min(1,6*dt);IN.pF=IN.eF*5;IN.pB=IN.eB*5;IN.e=(IN.eF+IN.eB)/2;IN.seen=performance.now();IN.conf=1}
+function readInput(dt){if(IN.mode==='keys'){keyInput(dt);IN.ok=true;return true}
+  const lv=live();IN.conf=(SIDE.L.vis+SIDE.R.vis)/2;calTick(dt);
+  if(CALD){const f=CALD.front||'L',b=f==='L'?'R':'L';let pF=pct(f),pB=pct(b);if(!lv.includes(f))pF=pB;if(!lv.includes(b))pB=pF;IN.pF=pF;IN.pB=pB}
+  else if(CAL.on&&CAL.tmp){const g=k=>CAL.tmp[k]&&SIDE[k].raw!=null?clamp((SIDE[k].raw-CAL.tmp[k].base)*6,-130,130):0;IN.pF=g('L');IN.pB=g('R')}else{IN.pF=IN.pB=0}
+  // slow re-centring while the coach expects a flat stance and the feet are near flat
+  if(CALD&&!CAL.on&&CO.state==='drill'&&CO.cur&&(CO.cur.vo==='balance'||CO.cur.type==='glide'))for(const k of lv){const c=CALD[k];if(Math.abs(pct(k))<20)c.base+=(SIDE[k].raw-c.base)*.002}
+  IN.eF=IN.pF/5;IN.eB=IN.pB/5;IN.e=(IN.eF+IN.eB)/2;IN.ok=lv.length>0&&!!CALD&&!CAL.on;return IN.ok}
 
+window.KOL={measure,startCal,CAL,IN,SIDE,LAST,checks,get CALD(){return CALD},pct};
+$('flip').onclick=()=>{if(CALD){CALD.front=CALD.front==='L'?'R':'L';prof().cal=CALD;saveProfiles();show('הוחלפו קדמית ואחורית')}};
 // ================= scene: you on a slope, first-person =================
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);R.shadowMap.enabled=true;$('scene').appendChild(R.domElement);
 const S=new THREE.Scene();S.background=new THREE.Color(0xcfe3f5);S.fog=new THREE.Fog(0xcfe3f5,25,110);
@@ -297,12 +363,12 @@ const LESSONS=[
    {t:'הפנים להר. משחררים את הקדמית: נעים לכיוון האף',vo:'c_leaf',type:'leaf',dir:1,need:5},
    {t:'משחררים את האחורית: חוזרים',vo:null,type:'leaf',dir:-1,need:5},
    {t:'עוד פעם הלוך ושוב, חלק ורגוע',vo:'c_look',type:'leaf2',need:2}]}];
-let PROG={};try{PROG=JSON.parse(localStorage.getItem('kol-course2')||'{}')}catch(e){}
-const save=()=>{try{localStorage.setItem('kol-course2',JSON.stringify(PROG))}catch(e){}};
+let PROG=prof().prog||{};
+const save=()=>{if(!PNAME)return;prof().prog=PROG;saveProfiles()};
 function drawMap(){const nxt=LESSONS.find(l=>!(PROG[l.id]&&PROG[l.id].done));
   $('map').innerHTML='<b>הקורס: 6 שיעורים ליום הראשון בשלג</b>'+LESSONS.map(l=>{const p=PROG[l.id];return `<div style="opacity:${p&&p.done||l===nxt?1:.55}">${p&&p.done?'✅ '+'⭐'.repeat(p.stars):l===nxt?'▶':'🔒'} שיעור ${l.id} · ${l.name}${p&&p.weak&&p.weak.length?' <span style="color:#fbbf24;font-size:13px">· יש מה לחזק</span>':''}</div>`}).join('')}
 drawMap();
-$('reset').onclick=()=>{try{['kol-course2','kol-cal','kol-sock'].forEach(k=>localStorage.removeItem(k))}catch(e){};location.reload()};
+$('reset').onclick=()=>{if(PNAME&&PROFILES[PNAME]){PROFILES[PNAME]={cal:null,prog:{}};saveProfiles()}location.reload()};
 
 const CO={L:null,li:0,di:-1,state:'idle',el:0,prog:0,tries:0,backs:0,err:0,wob:[],hintT:0,sw:{n:0,side:0},leaf:{x0:0,n:0,phase:0},slow0:0,stars:[],weak:[],pause:0};
 function show(t,n){if(t!=null)$('cT').textContent=t;if(n!=null)$('cN').textContent=n}
@@ -334,14 +400,13 @@ function drawFoot(cx,base,ang,style){ // side view; + angle = heel up (toe edge)
   fg.lineWidth=style.w;fg.setLineDash(style.dash||[]);fg.strokeStyle=style.stroke;fg.fillStyle=style.fill;fg.fill();fg.stroke();
   // shin
   fg.beginPath();fg.moveTo(cx-43,base-61);fg.lineTo(cx-30+(up?14:-10)*Math.min(1,a*3),base-150);fg.lineWidth=style.w*3.2;fg.lineCap='round';fg.strokeStyle=style.stroke;fg.stroke();fg.restore()}
-function drawFeet(){fg.clearRect(0,0,600,190);const d=CO.state==='drill'?CO.cur:CAL.on?{type:'hold',vo:CAL.step==='flat'?'balance':CAL.step}:null;
-  const T=d?footTargets(d):null;const pulse=(Math.sin(performance.now()/450)+1)/2,M=e=>clamp(e,-26,26)/20*22;
-  $('fx').textContent=T?EXPLAIN[T.key]:'';$('feet').style.display=T||IN.ok?'block':'none';
+function drawFeet(){fg.clearRect(0,0,600,190);let T=null;if(CAL.on){if(CAL.zone){const m=(CAL.zone[0]+CAL.zone[1])/2;T={F:CAL.step==='front'?m:m,B:CAL.step==='front'?0:m,key:CAL.key}}}else if(CO.state==='drill')T=footTargets(CO.cur);const pulse=(Math.sin(performance.now()/450)+1)/2,M=e=>clamp(e,-26,26)/20*22;
+  $('fx').textContent=T?EXPLAIN[T.key]:'';$('feet').style.display=T||IN.ok||CAL.on?'block':'none';
   [['F',170,'קדמית'],['B',430,'אחורית']].forEach(([k,cx,lab])=>{const base=170;
     fg.strokeStyle='rgba(255,255,255,.35)';fg.lineWidth=3;fg.setLineDash([]);fg.beginPath();fg.moveTo(cx-120,base+2);fg.lineTo(cx+120,base+2);fg.stroke();
     if(T){const ta=M(T[k])*(0.55+0.45*pulse);drawFoot(cx,base,ta,{stroke:'#37d67a',fill:'rgba(55,214,122,.18)',w:3,dash:[8,6]})}
     const ue=k==='F'?IN.eF:IN.eB,inZ=T?Math.abs(ue-T[k])<7:false;
-    if(IN.ok)drawFoot(cx,base,M(ue),{stroke:inZ?'#37d67a':'#fde047',fill:inZ?'rgba(55,214,122,.55)':'rgba(253,224,71,.35)',w:2.5});
+    if(IN.ok||CAL.on&&live().length)drawFoot(cx,base,M(ue),{stroke:inZ?'#37d67a':'#fde047',fill:inZ?'rgba(55,214,122,.55)':'rgba(253,224,71,.35)',w:2.5});
     fg.setLineDash([]);fg.fillStyle='#fff';fg.font='700 15px system-ui';fg.textAlign='center';fg.fillText(lab+(T&&IN.ok?(inZ?'  ✓':''):''),cx,22);
     fg.font='12px system-ui';fg.fillStyle='rgba(255,255,255,.7)';fg.fillText('עקב',cx-80,186);fg.fillText('אצבעות',cx+80,186)})
   fg.font='12px system-ui';fg.fillStyle='rgba(255,255,255,.75)';fg.textAlign='left';fg.fillText('ירוק = מה לעשות · צהוב = מה שהרגל שלך עושה',8,186)}
@@ -370,11 +435,11 @@ function coachTick(dt,ph){
   if(CO.state!=='drill')return;const d=CO.cur,e=IN.e,up=W.side==='toe'?e:-e;
   if(!IN.ok){show('לא רואה את כפות הרגליים',null);return}else if($('cT').textContent==='לא רואה את כפות הרגליים')show(d.t);
   if(W.fallT>0)return;CO.el+=dt;CO.wob.push(e);if(CO.wob.length>150)CO.wob.shift();CO.hintT-=dt;
-  const hint=(k,txt)=>{if(CO.hintT>0)return;if(k==='c_less'){CO.lessN=(CO.lessN||0)+1;if(CO.lessN>=2&&IN.mode==='cam'){for(const o of [FT.F,FT.B])if(o.raw!=null)o.base=o.raw;CO.lessN=0;show('כיילתי מחדש. עומדים רגע שטוח ונותנים ללוח לזוז');CO.hintT=6;return}}CO.hintT=9;say(k,{gap:7000});if(txt){show(txt);setTimeout(()=>{if(CO.state==='drill'&&CO.cur===d)show(d.t)},3500)}};
+  const hint=(k,txt)=>{if(CO.hintT>0)return;CO.hn=(CO.hn||0)+1;if(CO.hn%2===0){CO.hintT=12;if(txt){show(txt);setTimeout(()=>{if(CO.state==='drill'&&CO.cur===d)show(d.t)},3500)}return}if(k==='c_less'){CO.lessN=(CO.lessN||0)+1;if(CO.lessN>=2&&IN.mode==='cam'){rezero();CO.lessN=0;show('כיילתי מחדש. עומדים רגע שטוח ונותנים ללוח לזוז');CO.hintT=6;return}}CO.hintT=12;say(k,{gap:12000});if(txt){show(txt);setTimeout(()=>{if(CO.state==='drill'&&CO.cur===d)show(d.t)},3500)}};
   switch(d.type){
    case 'wait':CO.prog+=dt;break;
    case 'hold':if(d.ok(e))CO.prog+=dt;else{const z=zoneFor(d),near=z&&(Math.abs(e-z[0])<4||Math.abs(e-z[1])<4);CO.prog=near?CO.prog+dt*.4:Math.max(0,CO.prog-dt*.3);
-     if(CO.el>10){const nh=(CO.nh=(CO.nh||0)+(CO.hintT<=0?1:0));hint(nh<=1?(d.vo==='balance'?'s2balance':d.vo):nh===2?'c_more':'c_repeat',z?(e<z[0]?(z[0]>0?'עוד קצת על הבהונות. תסתכלו על המחוג הצהוב':'פחות עקבים'):(z[1]<0?'עוד קצת על העקבים. תסתכלו על המחוג הצהוב':'פחות בהונות')):null);if(nh>=4){CO.nh=0;for(const o of [FT.F,FT.B])if(o.raw!=null&&IN.mode==='cam'){}}}}break;
+     if(CO.el>10){const nh=(CO.nh=(CO.nh||0)+(CO.hintT<=0?1:0));hint(nh<=1?(d.vo==='balance'?'s2balance':d.vo):nh===2?'c_more':'c_repeat',z?(e<z[0]?(z[0]>0?'עוד קצת על הבהונות. תסתכלו על המחוג הצהוב':'פחות עקבים'):(z[1]<0?'עוד קצת על העקבים. תסתכלו על המחוג הצהוב':'פחות בהונות')):null);if(nh>=4)CO.nh=0;}}break;
    case 'switch':{const s=e<-8?-1:e>8?1:0;if(s&&s!==CO.sw.side){if(Math.abs(S2.rate)>200){CO.err+=.25;hint('leaf1','לאט יותר במעבר')}else if(CO.sw.side!==0)CO.prog++;CO.sw.side=s}break}
    case 'glide':if(ph.speed>.6&&Math.abs(e)<7)CO.prog+=dt;if(e<-8&&ph.speed<.4)hint('c_less','משחררים את העקבים, לוח שטוח');if(CO.el>4&&ph.speed>.5&&e>6)hint('c_catchheel',null);break;
    case 'slow':if(!CO.slow0)CO.slow0=ph.speed;if(ph.speed<1.1&&e<-6){CO.prog=1}if(CO.el>8&&e>-6)hint('s2slow',null);break;
@@ -421,15 +486,15 @@ function frame(){requestAnimationFrame(frame);const now=performance.now(),dt=Mat
     else p[i*3+1]=-999}
   spG.attributes.position.needsUpdate=true;
   // HUD
-  const chip=$('seen');if(ok){chip.textContent=IN.mode==='keys'?'מקלדת ✓':'רואה אותך ✓ '+Math.round(IN.conf*100)+'%';chip.style.background='#16a34a'}else if(IN.seen){chip.textContent='קולט… עומדים רגע ישר';chip.style.background='#d97706'}else{chip.textContent='לא רואה רגליים';chip.style.background='#b91c1c'}
+  const chip=$('seen');if(CAL.on&&live().length){chip.textContent='רואה את הרגליים ✓ '+Math.round(IN.conf*100)+'%';chip.style.background='#16a34a'}else if(ok){chip.textContent=IN.mode==='keys'?'מקלדת ✓':'רואה אותך ✓ '+Math.round(IN.conf*100)+'%';chip.style.background='#16a34a'}else if(IN.seen){chip.textContent='קולט… עומדים רגע ישר';chip.style.background='#d97706'}else{chip.textContent='לא רואה רגליים';chip.style.background='#b91c1c'}
   const f=x=>x>5?'בהונות '+Math.round(x)+'°':x<-5?'עקבים '+Math.round(-x)+'°':'שטוח';$('hF').textContent=ok?f(IN.eF):'–';$('hB').textContent=ok?f(IN.eB):'–';$('hS').textContent=Math.round(ph.speed*3.6);
   { const X=v=>(50+clamp(v,-30,30)/30*50)+'%'; // toes on the left of the bar (RTL reading: toes ▶ ... ◀ heels)
     $('mN').style.left=X(IN.e);$('mF').style.left=X(IN.eF);$('mB').style.left=X(IN.eB);
-    const z=CAL.on?(CAL.step==='flat'?[-5,5]:CAL.step==='toe'?[10,30]:[-30,-10]):(CO.state==='drill'?zoneFor(CO.cur):null),zb=$('mZone');
+    const z=CAL.on?CAL.zone:(CO.state==='drill'?zoneFor(CO.cur):null),zb=$('mZone');
     if(z){zb.style.display='block';const a=50+z[0]/30*50,b=50+z[1]/30*50;zb.style.left=a+'%';zb.style.width=(b-a)+'%';const inZ=IN.e>=z[0]&&IN.e<=z[1];zb.style.background=inZ?'rgba(55,214,122,.55)':'rgba(255,255,255,.12)';
       $('mS').textContent=!ok?'':inZ?'✓ בדיוק שם':IN.e<z[0]?(z[0]>0?'עוד קצת על הבהונות':'פחות עקבים'):(z[1]<0?'עוד קצת על העקבים':'פחות בהונות');$('mS').style.color=inZ?'#37d67a':'#fde047'}
     else{zb.style.display='none';$('mS').textContent=''}}
-  drawFeet();drawXS(IN.e,ph.speed);R.render(S,C)}
+  drawFeet();drawDbg();drawXS(IN.e,ph.speed);R.render(S,C)}
 setWorld({slope:0,frozen:true,side:'heel'});frame();
 
 // ================= start =================
@@ -437,9 +502,14 @@ function go(mode){$('start').style.display='none';audioOn();preload();listenOn()
   if(mode==='keys'){IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · ← → קצה עדין · Shift = יותר · A משחרר קדמית · D משחרר אחורית'}
   else cameraOn().catch(e=>{console.log(e);show('אין גישה למצלמה. אפשר להמשיך עם המקלדת','');IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · A/D משחררים רגל'});
   say('c_welcome',{force:true});const first=LESSONS.findIndex(l=>!(PROG[l.id]&&PROG[l.id].done));
-  const begin=()=>startLesson(first<0?0:first);
-  CO.state='between';CO.pause=10;CO.after=()=>{if(IN.mode==='cam'){CO.state='cal';const wait=()=>{if(FT.F.raw!=null||FT.B.raw!=null)startCal(()=>{CO.state='between';CO.pause=3;CO.after=begin});else{show(SK.on?'מחכה לראות את הגרביים…':'מחכה לראות את הרגליים: מהברכיים ועד כפות הרגליים','');setTimeout(wait,500)}};wait()}else begin()};show('ברוכים הבאים! המדריך כאן איתכם','')}
-$('begin').onclick=()=>go('cam');$('keys').onclick=()=>go('keys');
+  const begin=()=>{CO.state='between';CO.pause=2;CO.after=()=>startLesson(first<0?0:first)};
+  CO.state='between';CO.pause=9;CO.after=()=>{if(IN.mode==='cam'){const pc=prof().cal;if(pc){CALD=JSON.parse(JSON.stringify(pc));startCal(begin,true)}else startCal(begin,false)}else begin()};show('ברוכים הבאים! המדריך כאן איתכם','')}
+function drawProfiles(){$('plist').innerHTML=Object.keys(PROFILES).map(n=>`<button class="btn2 pb" data-n="${n.replace(/"/g,'')}" style="font-size:17px;padding:8px 16px;${n===PNAME?'background:#37d67a;color:#062;border-color:#37d67a':''}">${n.replace(/</g,'')}${PROFILES[n].cal?' ✓':''}</button>`).join('')||'<span style="opacity:.7">עוד אין משתמשים. הוסיפו שם.</span>';
+  document.querySelectorAll('.pb').forEach(b=>b.onclick=()=>{PNAME=b.dataset.n;saveProfiles();PROG=prof().prog||{};drawProfiles();drawMap()})}
+$('padd').onclick=()=>{const n=$('pnew').value.trim().slice(0,24);if(!n)return;if(!PROFILES[n])PROFILES[n]={cal:null,prog:{}};PNAME=n;saveProfiles();$('pnew').value='';PROG=prof().prog;drawProfiles();drawMap()};
+if(PNAME&&!PROFILES[PNAME])PNAME=null;drawProfiles();drawMap();
+$('gbtn').onclick=()=>{DBG.on=!DBG.on};
+$('begin').onclick=()=>{if(!PNAME){$('pnew').focus();$('pnew').placeholder='קודם בוחרים או מוסיפים שם';return}go('cam')};$('keys').onclick=()=>go('keys');
 </script>
 </body>
 </html>
