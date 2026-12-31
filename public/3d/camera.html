@@ -42,6 +42,8 @@
  <div style="height:10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden"><i id="lB" style="display:block;height:100%;width:0;background:#37d67a;transition:width .15s"></i></div>
  <button id="lS" style="margin-top:10px;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:10px;padding:5px 14px;font:600 14px system-ui;cursor:pointer">דלג</button>
 </div>
+<button id="l2" style="position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:#38bdf8;color:#03263a;border:0;border-radius:999px;font:900 22px system-ui;padding:14px 34px;z-index:4;cursor:pointer;display:none">שיעור 2: גלישה ראשונה בשלג ←</button>
+<div id="spd" style="position:fixed;bottom:22px;right:16px;z-index:4;font:800 20px system-ui;color:#1d3557;display:none"></div>
 <button id="go">לגלוש בקולרסקי ←</button>
 
 <script type="module">
@@ -71,6 +73,11 @@ label('בהונות','#16a34a',.62);label('עקבים','#ea580c',-.62);
 // spray particles when on an edge
 const sprayN=200,spG=new THREE.BufferGeometry(),spP=new Float32Array(sprayN*3),spV=[];for(let i=0;i<sprayN;i++){spV.push(new THREE.Vector3(),0)}
 spG.setAttribute('position',new THREE.BufferAttribute(spP,3));const spray=new THREE.Points(spG,new THREE.PointsMaterial({color:0xffffff,size:.035,transparent:true,opacity:.9}));S.add(spray);
+const snowCv=document.createElement('canvas');snowCv.width=snowCv.height=256;{const g=snowCv.getContext('2d');g.fillStyle='#f7fbff';g.fillRect(0,0,256,256);for(let i=0;i<900;i++){g.fillStyle=`rgba(150,175,200,${Math.random()*.35})`;g.fillRect(Math.random()*256,Math.random()*256,1+Math.random()*3,1)}for(let i=0;i<6;i++){g.strokeStyle='rgba(160,185,210,.35)';g.lineWidth=2;g.beginPath();const y=Math.random()*256;g.moveTo(0,y);g.bezierCurveTo(80,y+20,170,y-20,256,y);g.stroke()}}
+const snowTex=new THREE.CanvasTexture(snowCv);snowTex.wrapS=snowTex.wrapT=THREE.RepeatWrapping;snowTex.repeat.set(10,10);snow.material.map=snowTex;snow.material.needsUpdate=true;
+const trees=[];const tG=new THREE.ConeGeometry(.35,1.4,8),tM=new THREE.MeshStandardMaterial({color:0x2f5d3a,roughness:.9}),pM=new THREE.MeshStandardMaterial({color:0xe11d48});
+for(let i=0;i<26;i++){const t=new THREE.Mesh(i%5===0?new THREE.CylinderGeometry(.03,.03,1.2):tG,i%5===0?pM:tM);const side=i%2?1:-1;t.position.set(-12+Math.random()*24,i%5===0?.6:.7,side*(2.5+Math.random()*6)-(side<0?2:0));trees.push(t);S.add(t)}
+let slideX=0;
 addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
 
 // ---------- pose ----------
@@ -147,7 +154,9 @@ async function start(){
 }
 $('begin').onclick=start;
 const VO={intro:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_76056dca-db69-40de-bdab-fb6dfeb66ff6.mp3',stance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_df32d01b-3e8f-4812-b36a-e4ca81929173.mp3',balance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105150_6d6eb794-a912-4166-b708-62f1d413e4d8.mp3',heel:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_220a4d0d-c290-427a-a2b5-19be5322df77.mp3',toe:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_2061a0c3-4772-461c-bc40-393fb6ead443.mp3',leaf:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_84009d11-f21b-4185-97b1-c0e27ff6fe28.mp3',good:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_72c702a9-5ba4-478f-b715-8ee279f2c08c.mp3',knees:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_6bb552f5-b44b-4054-bd5c-e66e0d49c916.mp3',done:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261223_105149_f13fdf7a-7a55-4d12-97ad-b04eff1df960.mp3'};
+;Object.assign(VO,{s2intro:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261231_094930_0f4fc2f1-a9ed-4b24-bcfa-0f3de69e4be4.mp3',s2balance:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261231_094930_eea60b21-8f8b-47f6-96e6-ea9351a2b785.mp3',s2flat:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261231_094930_9bf64a86-d428-487e-bb68-7a8e0157b332.mp3',s2slow:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261231_094930_917e6ede-4de4-48c3-84c0-04093e0a4780.mp3',s2catch:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261231_094930_09b13d38-bc5e-4da1-96b0-043e160e6f95.mp3',s2stop:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261231_094930_5e2b6046-68e6-4c4b-93c3-e3f7929c156f.mp3',s2done:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261231_094930_eaa3b7aa-267a-4e1a-91af-dee7b6dcf720.mp3',s2fall:'https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_20261231_094930_0c21bee2-e9f4-4fbc-a467-1571865fc7c4.mp3'});
 $('go').onclick=()=>{location.href='./index.html?cam=1'};
+$('l2').onclick=()=>startL2();
 // ---------- lesson from zero, driven by the feet ----------
 const voEl={};let voNow=null;function say(k){const u=VO[k];if(!u)return;try{if(voNow)voNow.pause();const a=voEl[k]||(voEl[k]=new Audio(u));voNow=a;a.currentTime=0;a.play().catch(()=>{})}catch(e){}}
 let leafN=0,leafSide=0;
@@ -162,9 +171,40 @@ const LESSON=[
 ];
 let LI=-1,lt=0,lessonOn=false;
 function lessonShow(){const d=LESSON[LI];$('lN').textContent=`שיעור 1 · תרגיל ${LI+1} מתוך ${LESSON.length}`;$('lT').textContent=d.t;$('lB').style.width='0';lt=0;leafN=0;leafSide=0;say(d.k)}
-function lessonNext(){LI++;if(LI>=LESSON.length){lessonOn=false;$('lT').textContent='כל הכבוד! סיימתם את השיעור הראשון';$('lN').textContent='';$('lB').style.width='100%';$('lS').style.display='none';say('done');$('go').style.display='block';return}
+function lessonNext(){LI++;if(LI>=LESSON.length){lessonOn=false;$('lT').textContent='כל הכבוד! סיימתם את השיעור הראשון';$('lN').textContent='';$('lB').style.width='100%';$('lS').style.display='none';say('done');$('l2').style.display='block';return}
   if(LI>0){say('good');$('lT').textContent='יפה מאוד!';setTimeout(lessonShow,1700)}else lessonShow()}
-$('lS').onclick=()=>lessonNext();
+$('lS').onclick=()=>{if(L2on)l2Next();else lessonNext()};
+// ---------- lesson 2: first slide on snow ----------
+let L2on=false,L2I=-1,l2t=0,speed=0,fallT=0,catchWarned=0;
+const L2=[
+ {t:'שיעור 2: מרגישים את השלג! מדרון מתחילים, עדין מאוד',k:'s2intro',need:8,mode:'wait'},
+ {t:'סוד האיזון: משקל באמצע, ברכיים רכות, ידיים קצת לצדדים, מבט קדימה',k:'s2balance',need:9,mode:'wait'},
+ {t:'לוח שטוח ונותנים לו להחליק. 8 שניות של גלישה',k:'s2flat',need:8,mode:'glide'},
+ {t:'מאטים: עולים קצת על העקבים',k:'s2slow',need:3,mode:'slow'},
+ {t:'עוצרים: עקבים, לאט ובביטחון, עד שהלוח נעצר',k:'s2stop',need:1,mode:'stop'},
+];
+function l2Show(){const d=L2[L2I];$('lN').textContent=`שיעור 2 · תרגיל ${L2I+1} מתוך ${L2.length}`;$('lT').textContent=d.t;$('lB').style.width='0';l2t=0;say(d.k)}
+function l2Next(){L2I++;if(L2I>=L2.length){L2on=false;$('lT').textContent='גלשתם בפעם הראשונה! 🏂';$('lN').textContent='';$('lB').style.width='100%';$('lS').style.display='none';say('s2done');$('go').style.display='block';return}
+  if(L2I>0){say('good');$('lT').textContent='יפה מאוד!';setTimeout(l2Show,1700)}else l2Show()}
+function startL2(){L2on=true;L2I=-1;speed=0;$('lS').style.display='inline-block';$('lesson').style.display='block';$('go').style.display='none';$('l2').style.display='none';l2Next()}
+function l2Tick(dt,e,visible){
+  if(fallT>0){fallT-=dt;speed=0;pivot.position.y-=.0;return}
+  const d=L2on&&L2I>=0&&L2I<L2.length?L2[L2I]:null,busy=$('lT').textContent==='יפה מאוד!';
+  const moving=L2on&&d&&d.mode!=='wait';
+  if(moving&&visible){
+    // gentle slope pulls the board; a heel edge scrapes and brakes; a toe edge at speed catches
+    if(Math.abs(e)<8)speed+=.55*dt;
+    if(e<-6)speed-=(1.2+Math.abs(e)/10)*dt;
+    if(e>12&&speed>1.6){fallT=2.5;speed=0;say(Date.now()-catchWarned>15000?'s2catch':'s2fall');catchWarned=Date.now();$('lT').textContent='נתפס הקצה! קמים וממשיכים';setTimeout(()=>{if(L2on)$('lT').textContent=L2[L2I].t},2500);return}
+    speed=Math.max(0,Math.min(4,speed-.05*dt));
+  }else if(!moving)speed=Math.max(0,speed-1.5*dt);
+  if(!d||busy)return;
+  if(d.mode==='wait'){l2t+=dt}
+  else if(d.mode==='glide'){if(speed>.6&&Math.abs(e)<8)l2t+=dt}
+  else if(d.mode==='slow'){if(e<-6&&speed>.1)l2t+=dt;if(speed<.6&&l2t<d.need)speed=Math.max(speed,1.5)}
+  else if(d.mode==='stop'){if(speed<.15&&e<-4)l2t+=dt}
+  $('lB').style.width=Math.min(100,l2t/d.need*100)+'%';if(l2t>=d.need)l2Next()}
+
 function lessonTick(dt,e,visible){if(!lessonOn||LI<0||LI>=LESSON.length||$('lT').textContent==='יפה מאוד!')return;const d=LESSON[LI];
   if(d.leaf){const side=e<-8?-1:e>8?1:0;if(side&&side!==leafSide){leafSide=side;leafN++}$('lB').style.width=Math.min(100,leafN/d.need*100)+'%';if(leafN>=d.need)lessonNext();return}
   if(visible&&d.ok(e))lt+=dt;else if(!d.ok(e))lt=Math.max(0,lt-dt*.5);$('lB').style.width=Math.min(100,lt/d.need*100)+'%';if(lt>=d.need)lessonNext()}
@@ -193,7 +233,10 @@ let tilt=0,last=performance.now(),seenOnce=false;
     $('deg').textContent=Math.round(Math.abs(tilt))+'°';$('deg').style.color='#1d3557';
     if(a>28){$('tip').textContent='יותר מדי, תחזרו קצת למרכז';$('tip').style.color='#b91c1c'}else{$('tip').textContent='';}
   }
-  lessonTick(dt,tilt,visible);
+  lessonTick(dt,tilt,visible);l2Tick(dt,tilt,visible);
+  slideX+=speed*dt;snowTex.offset.x=slideX/4;for(const t of trees){t.position.x+=speed*dt;if(t.position.x>12)t.position.x-=24}
+  if(fallT>0){pivot.rotation.z=Math.sin(now/60)*.08*fallT;pivot.rotation.x=.6}else pivot.rotation.z=0;
+  $('spd').style.display=L2on||speed>0?'block':'none';$('spd').textContent=Math.round(speed*3.6)+' קמ"ש';
   // spray
   const pos=spG.attributes.position.array;
   for(let i=0;i<sprayN;i++){const life=spV[i*2+1];if(life>0){spV[i*2+1]-=dt;const vv=spV[i*2];vv.y-=4*dt;pos[i*3]+=vv.x*dt;pos[i*3+1]+=vv.y*dt;pos[i*3+2]+=vv.z*dt;if(pos[i*3+1]<0)spV[i*2+1]=0}
