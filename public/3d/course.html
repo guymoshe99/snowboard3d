@@ -22,7 +22,7 @@
   #bar{height:10px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden}#bar i{display:block;height:100%;width:0;background:#37d67a;transition:width .12s}
   #stars{font-size:20px;min-height:24px;margin-top:4px}
   #hud{position:fixed;right:10px;top:52px;z-index:5;padding:8px 12px;font:600 14px/1.75 system-ui;min-width:160px}
-  #xs{position:fixed;left:10px;bottom:10px;width:min(36vw,260px);border-radius:12px;z-index:5;background:rgba(13,27,42,.8)}
+  #xs{position:fixed;left:10px;bottom:120px;width:min(36vw,260px);border-radius:12px;z-index:5;background:rgba(13,27,42,.8)}
   #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:8;transition:opacity .25s}
   #kb{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:5;font-size:12px;opacity:.7;text-align:center}
 </style>
@@ -46,8 +46,19 @@
   <div>קדמית: <b id="hF">–</b></div><div>אחורית: <b id="hB">–</b></div><div>מהירות: <b id="hS">0</b> קמ"ש</div>
 </div>
 <canvas id="xs" width="320" height="200"></canvas>
+<div id="meter" dir="ltr" class="glass" style="position:fixed;left:50%;transform:translateX(-50%);bottom:12px;width:min(620px,92vw);z-index:6;padding:10px 14px 8px">
+ <div style="display:flex;justify-content:space-between;font:800 15px system-ui"><span style="color:#ff8a3d">◀ עקבים</span><span id="mT" style="opacity:.85">מה שאני רואה ברגליים</span><span style="color:#37d67a">בהונות ▶</span></div>
+ <div id="mBar" style="position:relative;height:30px;margin-top:6px;border-radius:15px;background:linear-gradient(90deg,#ea580c55,#ffffff22 50%,#16a34a55)">
+  <div id="mZone" style="position:absolute;top:0;bottom:0;border-radius:15px;background:rgba(55,214,122,.45);border:2px solid #37d67a;display:none"></div>
+  <div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.5)"></div>
+  <div id="mF" style="position:absolute;top:2px;width:12px;height:12px;border-radius:6px;background:#fff;transform:translateX(-50%)" title="קדמית"></div>
+  <div id="mB" style="position:absolute;bottom:2px;width:12px;height:12px;border-radius:6px;background:#cbd5e1;transform:translateX(-50%)" title="אחורית"></div>
+  <div id="mN" style="position:absolute;top:-4px;bottom:-4px;width:6px;border-radius:3px;background:#fde047;box-shadow:0 0 10px #fde047;transform:translateX(-50%)"></div>
+ </div>
+ <div id="mS" dir="rtl" style="text-align:center;font:700 14px system-ui;margin-top:5px;min-height:18px"></div>
+</div>
 <div id="coach" class="glass"><div id="cN"></div><div id="cT">מתכוננים…</div><div id="bar"><i></i></div><div id="stars"></div>
-  <div style="margin-top:6px;display:flex;gap:8px;justify-content:center"><button id="again" class="btn2">שוב</button><button id="skip" class="btn2">דלג</button><button id="flip" class="btn2">↔ הפוך כיוון</button></div></div>
+  <div style="margin-top:6px;display:flex;gap:8px;justify-content:center"><button id="again" class="btn2">שוב</button><button id="skip" class="btn2">דלג</button><button id="recal" class="btn2">כיול מחדש</button><button id="flip" class="btn2">↔ הפוך</button></div></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -90,17 +101,32 @@ function thump(){if(!AC)return;const o=AC.createOscillator(),g=AC.createGain();o
 
 // ================= input: feet from the camera, or keyboard =================
 let flip=1;try{flip=+localStorage.getItem('kol-flip')||1}catch(e){}
-const FT={F:{raw:null,base:null,s:[],e:0},B:{raw:null,base:null,s:[],e:0}};
+const FT={F:{raw:null,base:null,s:[],e:0,toe:null,heel:null},B:{raw:null,base:null,s:[],e:0,toe:null,heel:null}};
+const CAL={on:false,step:'',t:0,buf:{F:[],B:[]}};const med=a=>{const q=[...a].sort((x,y)=>x-y);return q[q.length>>1]};
 const IN={mode:'none',seen:0,conf:0,eF:0,eB:0,e:0};
 function upFoot(o,raw){if(raw==null)return;o.raw=o.raw==null?raw:o.raw*.6+raw*.4;
   if(o.base==null){o.s.push(o.raw);if(o.s.length>=15){const q=[...o.s].sort((a,b)=>a-b);o.base=q[q.length>>1]}return}
-  let e=(o.raw-o.base)*flip;if(Math.abs(e)<3.5)o.base+=(o.raw-o.base)*.003;o.e=clamp(e,-40,40)}
+  const d=o.raw-o.base;let e;
+  if(o.toe!=null&&o.heel!=null&&Math.sign(o.toe)!==Math.sign(o.heel)){e=Math.sign(d)===Math.sign(o.toe)?d/o.toe*20:-d/o.heel*20}else e=d*flip;
+  if(!CAL.on&&Math.abs(e)<4)o.base+=d*.004;o.e=clamp(e,-30,30)}
 const resetFeet=()=>{for(const k in FT)Object.assign(FT[k],{raw:null,base:null,s:[],e:0})};
+function calTick(dt){if(!CAL.on)return;const F=FT.F,B=FT.B;if(F.raw==null&&B.raw==null)return;CAL.t+=dt;
+  for(const k of ['F','B'])if(FT[k].raw!=null){CAL.buf[k].push(FT[k].raw);if(CAL.buf[k].length>40)CAL.buf[k].shift()}
+  const steps={flat:{t:'כיול: עומדים שטוח, רגליים רגועות',vo:'balance',next:'toe',dur:3.5},toe:{t:'כיול: עולים על הבהונות, כמה שנוח, ומחזיקים',vo:'toe',next:'heel',dur:4},heel:{t:'כיול: עכשיו על העקבים, הבהונות למעלה, ומחזיקים',vo:'heel',next:'done',dur:4}};
+  const st=steps[CAL.step];$('cN').textContent='כיול אישי · 10 שניות';bar(CAL.t/st.dur);
+  if(CAL.t>=st.dur){for(const k of ['F','B']){const o=FT[k],m=CAL.buf[k].length?med(CAL.buf[k].slice(-15)):null;if(m==null)continue;if(CAL.step==='flat'){o.base=m;o.s=[]}else if(CAL.step==='toe')o.toe=m-o.base;else o.heel=m-o.base}
+    CAL.buf={F:[],B:[]};CAL.t=0;CAL.step=st.next;
+    if(CAL.step==='done'){const ok=['F','B'].some(k=>FT[k].toe!=null&&FT[k].heel!=null&&Math.sign(FT[k].toe)!==Math.sign(FT[k].heel)&&Math.abs(FT[k].toe)>.8&&Math.abs(FT[k].heel)>.8);
+      for(const k of ['F','B']){const o=FT[k];if(!(o.toe!=null&&o.heel!=null&&Math.sign(o.toe)!==Math.sign(o.heel)&&Math.abs(o.toe)>.8&&Math.abs(o.heel)>.8)){o.toe=o.heel=null}}
+      CAL.on=false;try{localStorage.setItem('kol-cal',JSON.stringify({F:[FT.F.toe,FT.F.heel],B:[FT.B.toe,FT.B.heel]}))}catch(e){}
+      show(ok?'הכיול הצליח! עכשיו כל תנועה שלכם זזה על המד למטה':'הכיול לא ברור. נסו להזיז את המצלמה כך שכפות הרגליים יהיו גדולות בתמונה');CAL.done&&CAL.done();return}
+    show(steps[CAL.step].t);say(steps[CAL.step].vo,{force:true})}}
+function startCal(done){CAL.on=true;CAL.step='flat';CAL.t=0;CAL.buf={F:[],B:[]};CAL.done=done;show('כיול: עומדים שטוח, רגליים רגועות');say('balance',{force:true})}
 $('flip').onclick=()=>{flip=-flip;try{localStorage.setItem('kol-flip',flip)}catch(e){};resetFeet()};
 let shinMax=0;
 function feetFromPose(L,Wd,Ht){const vis=i=>(L[i].visibility??1),ok=i=>vis(i)>.3;
   const foot=(k,a,h,t)=>{if(!ok(h)||!ok(t)||!ok(a))return null;const shin=ok(k)?Math.hypot((L[k].x-L[a].x)*Wd,(L[k].y-L[a].y)*Ht):0;if(shin>shinMax)shinMax=shin;const ref=Math.max(shin,shinMax*.9,40);
-    return {v:((L[t].y-L[h].y)*Ht)/ref*160,y:L[a].y*Ht}};
+    return {v:((L[t].y-L[h].y)*Ht)/ref*110,y:L[a].y*Ht}};
   const l=foot(25,27,29,31),r=foot(26,28,30,32);IN.conf=[27,28,29,30,31,32].reduce((s,i)=>s+vis(i),0)/6;
   if(!l&&!r)return false;let F=l,B=r;if(l&&r&&r.y>l.y+8){F=r;B=l}upFoot(FT.F,F?F.v:null);upFoot(FT.B,B?B.v:null);return true}
 async function cameraOn(){
@@ -118,9 +144,9 @@ async function cameraOn(){
     [29,30,31,32].forEach(i=>{if((L[i].visibility??1)<.2)return;cx.beginPath();cx.arc(L[i].x*cv.width,L[i].y*cv.height,9,0,7);cx.fill()})})()}
 // keyboard: ↑ toes, ↓ heels (hold Shift for more), A = release the front foot, D = release the back foot
 const K={};addEventListener('keydown',e=>{K[e.code]=1});addEventListener('keyup',e=>{K[e.code]=0});
-function keyInput(dt){let t=((K.ArrowUp?1:0)-(K.ArrowDown?1:0))*(K.ShiftLeft||K.ShiftRight?22:13)+((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*6;
+function keyInput(dt){let t=((K.ArrowUp?1:0)-(K.ArrowDown?1:0))*(K.ShiftLeft||K.ShiftRight?24:18)+((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*6;
   const f=t*(K.KeyA?.35:1),b=t*(K.KeyD?.35:1);FT.F.e+=(f-FT.F.e)*Math.min(1,6*dt);FT.B.e+=(b-FT.B.e)*Math.min(1,6*dt);FT.F.base=FT.B.base=0;IN.seen=performance.now();IN.conf=1}
-function readInput(dt){if(IN.mode==='keys')keyInput(dt);const ok=performance.now()-IN.seen<500&&FT.F.base!=null&&FT.B.base!=null;
+function readInput(dt){if(IN.mode==='keys')keyInput(dt);else calTick(dt);const ok=performance.now()-IN.seen<500&&FT.F.base!=null&&FT.B.base!=null;
   IN.ok=ok;IN.eF=ok?FT.F.e:0;IN.eB=ok?FT.B.e:0;IN.e=(IN.eF+IN.eB)/2;return ok}
 
 // ================= scene: you on a slope, first-person =================
@@ -172,7 +198,7 @@ function physics(dt){
     v=clamp(v-.04*dt,0,4.5);W.vz=v;W.z+=v*dt;W.moved+=v*dt;W.psi=-Math.PI/2+clamp(-e,-10,10)*D2R*.3;
   }else{
     // side slip: the uphill edge controls how fast you slip down the fall line
-    const grip=clamp((up-3)/9,0,1),maxSlip=2.8*Math.min(1,slopeDeg/12);
+    const grip=clamp((up-4)/13,0,1),maxSlip=2.8*Math.min(1,slopeDeg/12);
     let target=(1-grip)*maxSlip;if(up<3&&up>-3)target=maxSlip*1.35;
     W.vz+=(target-W.vz)*Math.min(1,(target>W.vz?1.3:3.2)*dt);if(W.vz<0)W.vz=0;
     if(up>3&&W.vz>.05)scrape=clamp(grip+.3,0,1)*clamp(W.vz/1.5,.2,1);
@@ -229,12 +255,13 @@ function show(t,n){if(t!=null)$('cT').textContent=t;if(n!=null)$('cN').textConte
 function bar(p){$('bar').firstChild.style.width=clamp(p*100,0,100)+'%'}
 function startLesson(i){const L=LESSONS[i];CO.L=L;CO.li=i;CO.di=-1;CO.stars=[];CO.weak=[];CO.backs=0;setWorld(L.world);W.z=0;
   show(`שיעור ${L.id}: ${L.name}`,`שיעור ${L.id} מתוך ${LESSONS.length}`);bar(0);$('stars').textContent='';say(L.intro,{force:true});CO.state='intro';CO.pause=5.5}
-function startDrill(i,why,over){const d=over||CO.L.drills[i];CO.cur=d;CO.remed=!!over;CO.di=i;CO.catchN=0;Object.assign(CO,{el:0,prog:0,err:0,wob:[],hintT:0,sw:{n:0,side:0},leaf:{x0:W.x,n:0,phase:0,dir:0,acc:0}});
+function startDrill(i,why,over){CO.lessN=0;const d=over||CO.L.drills[i];CO.cur=d;CO.remed=!!over;CO.di=i;CO.catchN=0;Object.assign(CO,{el:0,prog:0,err:0,wob:[],hintT:0,sw:{n:0,side:0},leaf:{x0:W.x,n:0,phase:0,dir:0,acc:0}});
   if(!why)CO.tries=0;W.catches=0;W.moved=0;W.stopT=0;
   if(d.type==='hold'||d.type==='switch'||d.type==='wait')W.frozen=true;else W.frozen=false;
   W.soft=d.type==='still';if(d.type==='still'){W.frozen=false;W.vz=0}
   if(d.type==='slow'||d.type==='stop'){if(W.side==='glide'){if(W.vz<1.6)W.vz=2.2}else if(W.vz<.8)W.vz=1.2}
   $('stars').textContent='';show(d.t,`שיעור ${CO.L.id} · תרגיל ${i+1} מתוך ${CO.L.drills.length}${CO.tries?' · ניסיון '+(CO.tries+1):''}`);bar(0);if(d.vo)say(d.vo,{force:true});CO.state='drill'}
+function zoneFor(d){if(!d)return null;const toe=W.side==='toe',U=(a,b)=>toe?[a,b]:[-b,-a];switch(d.type){case 'hold':return d.vo==='balance'?[-6,6]:d.vo==='heel'?[-30,-8]:[8,30];case 'glide':return[-6,6];case 'slow':case 'stop':return W.side==='glide'?[-30,-7]:U(13,30);case 'still':return U(13,30);case 'slip':return U(5,12);case 'leaf':case 'leaf2':return U(5,16);default:return null}}
 function stars(d){const k=CO.el/Math.max(1,d.need);let s=k<2.5?3:k<5?2:1;s-=Math.min(2,CO.err);const m=CO.wob.length?CO.wob.reduce((a,x)=>a+x,0)/CO.wob.length:0,sd=CO.wob.length?Math.sqrt(CO.wob.reduce((a,x)=>a+(x-m)**2,0)/CO.wob.length):0;if(sd>13&&d.type!=='switch'&&d.type!=='leaf2')s--;return clamp(s,1,3)}
 function endDrill(){const d=CO.cur;if(CO.remed){say('c_next',{force:true});show('הבסיס חזק. חוזרים לתרגיל');CO.state='between';CO.pause=2.5;CO.after=()=>startDrill(CO.di,'repeat');return}const st=d.type==='wait'?3:stars(d);
   // decision: good enough -> next; weak -> repeat (twice), then one step back, then move on and mark it for review
@@ -253,13 +280,14 @@ onCatch=which=>{CO.err++;if(CO.state==='drill'){CO.catchN=(CO.catchN||0)+1;
   say(which==='toe'?'c_catchheel':'c_catchtoe',{force:true,gap:0});show(which==='toe'?'נתפס הקצה התחתון! הגב להר = נשארים על העקבים':'נתפס הקצה התחתון! הפנים להר = נשארים על הבהונות');
   setTimeout(()=>{if(CO.state==='drill')show(CO.cur.t)},3200)}};
 $('skip').onclick=()=>{if(CO.state==='drill'){if(CO.remed){startDrill(CO.di,'repeat');return}CO.stars.push(1);CO.weak.push(CO.cur.t);if(CO.di+1<CO.L.drills.length)startDrill(CO.di+1);else endLesson()}else if(CO.state==='between'||CO.state==='intro'){CO.pause=0}};
+$('recal').onclick=()=>{if(IN.mode!=='cam')return;const st=CO.state,pa=CO.pause,af=CO.after;CO.state='cal';startCal(()=>{CO.state='between';CO.pause=2;CO.after=()=>{if(CO.L&&CO.di>=0)startDrill(CO.di,'again');else if(af)af()}})};
 $('again').onclick=()=>{if(CO.L){if(CO.di>=0)startDrill(CO.di,'again');else startLesson(CO.li)}};
 function coachTick(dt,ph){
   if(CO.state==='intro'||CO.state==='between'){if(W.fallT<=0)W.frozen=true;CO.pause-=dt;if(CO.pause<=0){if(CO.state==='intro'){startDrill(0)}else if(CO.after){const f=CO.after;CO.after=null;f()}}return}
   if(CO.state!=='drill')return;const d=CO.cur,e=IN.e,up=W.side==='toe'?e:-e;
   if(!IN.ok){show('לא רואה את כפות הרגליים',null);return}else if($('cT').textContent==='לא רואה את כפות הרגליים')show(d.t);
   if(W.fallT>0)return;CO.el+=dt;CO.wob.push(e);if(CO.wob.length>150)CO.wob.shift();CO.hintT-=dt;
-  const hint=(k,txt)=>{if(CO.hintT>0)return;CO.hintT=9;say(k,{gap:7000});if(txt){show(txt);setTimeout(()=>{if(CO.state==='drill'&&CO.cur===d)show(d.t)},3500)}};
+  const hint=(k,txt)=>{if(CO.hintT>0)return;if(k==='c_less'){CO.lessN=(CO.lessN||0)+1;if(CO.lessN>=2&&IN.mode==='cam'){for(const o of [FT.F,FT.B])if(o.raw!=null)o.base=o.raw;CO.lessN=0;show('כיילתי מחדש. עומדים רגע שטוח ונותנים ללוח לזוז');CO.hintT=6;return}}CO.hintT=9;say(k,{gap:7000});if(txt){show(txt);setTimeout(()=>{if(CO.state==='drill'&&CO.cur===d)show(d.t)},3500)}};
   switch(d.type){
    case 'wait':CO.prog+=dt;break;
    case 'hold':if(d.ok(e))CO.prog+=dt;else{CO.prog=Math.max(0,CO.prog-dt*.6);if(CO.el>12)hint(d.vo==='balance'?'s2balance':d.vo,null)}break;
@@ -267,7 +295,7 @@ function coachTick(dt,ph){
    case 'glide':if(ph.speed>.6&&Math.abs(e)<7)CO.prog+=dt;if(e<-8&&ph.speed<.4)hint('c_less','משחררים את העקבים, לוח שטוח');if(CO.el>4&&ph.speed>.5&&e>6)hint('c_catchheel',null);break;
    case 'slow':if(!CO.slow0)CO.slow0=ph.speed;if(ph.speed<1.1&&e<-6){CO.prog=1}if(CO.el>8&&e>-6)hint('s2slow',null);break;
    case 'stop':if(W.stopT>=d.need)CO.prog=d.need;else CO.prog=W.stopT;if(CO.el>8&&W.stopT===0)hint(W.side==='toe'?'toe':'c_more','יותר קצה, עד שהלוח נעצר');break;
-   case 'still':if(up>11&&ph.speed<.15)CO.prog+=dt;else{CO.prog=Math.max(0,CO.prog-dt*.5);if(CO.el>6&&ph.speed>.2)hint('c_more','עוד קצה, הלוח זז')}break;
+   case 'still':if(up>13&&ph.speed<.2)CO.prog+=dt;else{CO.prog=Math.max(0,CO.prog-dt*.5);if(CO.el>6&&ph.speed>.2)hint('c_more','עוד קצה, הלוח זז')}break;
    case 'slip':CO.prog=W.moved;if(ph.speed>2.2)hint('c_more','מהר מדי, עוד קצת קצה');else if(ph.speed<.15&&CO.el>5)hint('c_less','משחררים קצת, תנו לו לזוז');break;
    case 'leaf':{const sd=W.side==='toe'?-1:1,dx=(W.x-CO.leaf.x0)*d.dir*sd;CO.prog=clamp(dx,0,d.need);if(CO.el>8&&dx<.5)hint('c_leaf',d.dir>0?'משחררים את הקדמית, האחורית נשארת על הקצה':'משחררים את האחורית, הקדמית נשארת על הקצה');if(ph.speed>2.4)hint('c_more',null);break}
    case 'leaf2':{const lf=CO.leaf;const dsg=Math.abs(W.vx)>.3?Math.sign(W.vx):0;if(dsg){if(lf.dir&&dsg!==lf.dir){if(lf.acc>2.5)CO.prog++;lf.acc=0}lf.dir=dsg;lf.acc+=Math.abs(W.vx)*dt}if(CO.el>10&&CO.prog===0&&lf.acc<1)hint('c_leaf',null);break}
@@ -311,6 +339,12 @@ function frame(){requestAnimationFrame(frame);const now=performance.now(),dt=Mat
   // HUD
   const chip=$('seen');if(ok){chip.textContent=IN.mode==='keys'?'מקלדת ✓':'רואה אותך ✓ '+Math.round(IN.conf*100)+'%';chip.style.background='#16a34a'}else if(IN.seen){chip.textContent='קולט… עומדים רגע ישר';chip.style.background='#d97706'}else{chip.textContent='לא רואה רגליים';chip.style.background='#b91c1c'}
   const f=x=>x>5?'בהונות '+Math.round(x)+'°':x<-5?'עקבים '+Math.round(-x)+'°':'שטוח';$('hF').textContent=ok?f(IN.eF):'–';$('hB').textContent=ok?f(IN.eB):'–';$('hS').textContent=Math.round(ph.speed*3.6);
+  { const X=v=>(50+clamp(v,-30,30)/30*50)+'%'; // toes on the left of the bar (RTL reading: toes ▶ ... ◀ heels)
+    $('mN').style.left=X(IN.e);$('mF').style.left=X(IN.eF);$('mB').style.left=X(IN.eB);
+    const z=CAL.on?(CAL.step==='flat'?[-5,5]:CAL.step==='toe'?[10,30]:[-30,-10]):(CO.state==='drill'?zoneFor(CO.cur):null),zb=$('mZone');
+    if(z){zb.style.display='block';const a=50+z[0]/30*50,b=50+z[1]/30*50;zb.style.left=a+'%';zb.style.width=(b-a)+'%';const inZ=IN.e>=z[0]&&IN.e<=z[1];zb.style.background=inZ?'rgba(55,214,122,.55)':'rgba(255,255,255,.12)';
+      $('mS').textContent=!ok?'':inZ?'✓ בדיוק שם':IN.e<z[0]?(z[0]>0?'עוד קצת על הבהונות':'פחות עקבים'):(z[1]<0?'עוד קצת על העקבים':'פחות בהונות');$('mS').style.color=inZ?'#37d67a':'#fde047'}
+    else{zb.style.display='none';$('mS').textContent=''}}
   drawXS(IN.e,ph.speed);R.render(S,C)}
 setWorld({slope:0,frozen:true,side:'heel'});frame();
 
@@ -319,7 +353,8 @@ function go(mode){$('start').style.display='none';audioOn();preload();
   if(mode==='keys'){IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · ← → קצה עדין · Shift = יותר · A משחרר קדמית · D משחרר אחורית'}
   else cameraOn().catch(e=>{console.log(e);show('אין גישה למצלמה. אפשר להמשיך עם המקלדת','');IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · A/D משחררים רגל'});
   say('c_welcome',{force:true});const first=LESSONS.findIndex(l=>!(PROG[l.id]&&PROG[l.id].done));
-  CO.state='between';CO.pause=10;CO.after=()=>startLesson(first<0?0:first);show('ברוכים הבאים! המדריך כאן איתכם','')}
+  const begin=()=>startLesson(first<0?0:first);
+  CO.state='between';CO.pause=10;CO.after=()=>{if(IN.mode==='cam'){CO.state='cal';const wait=()=>{if(FT.F.raw!=null||FT.B.raw!=null)startCal(()=>{CO.state='between';CO.pause=3;CO.after=begin});else{show('מחכה לראות את כפות הרגליים…','');setTimeout(wait,500)}};wait()}else begin()};show('ברוכים הבאים! המדריך כאן איתכם','')}
 $('begin').onclick=()=>go('cam');$('keys').onclick=()=>go('keys');
 </script>
 </body>
