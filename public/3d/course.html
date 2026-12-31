@@ -42,9 +42,9 @@
 </div>
 <div id="scene"></div>
 <div id="flash"></div>
-<div id="checks" class="glass" style="position:fixed;right:10px;top:150px;z-index:7;padding:10px 14px;font:600 15px/1.8 system-ui;display:none"></div>
-<div id="report" class="glass" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);z-index:15;padding:16px 18px;display:none;text-align:right"></div>
-<canvas id="dbg" width="360" height="140" style="position:fixed;left:10px;top:280px;width:min(36vw,300px);z-index:6;border-radius:10px;display:none"></canvas>
+<div id="kolChecks" class="glass" style="position:fixed;right:10px;top:150px;z-index:7;padding:10px 14px;font:600 15px/1.8 system-ui;display:none"></div>
+<div id="kolReport" class="glass" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);z-index:15;padding:16px 18px;display:none;text-align:right"></div>
+<canvas id="kolGraph" width="360" height="140" style="position:fixed;left:10px;top:280px;width:min(36vw,300px);z-index:6;border-radius:10px;display:none"></canvas>
 <div id="cam"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
 <div id="seen">לא רואה רגליים</div>
 <div id="kb"></div>
@@ -69,7 +69,7 @@
  <div id="mS" dir="rtl" style="text-align:center;font:700 14px system-ui;margin-top:5px;min-height:18px"></div>
 </div>
 <div id="coach" class="glass"><div id="cN"></div><div id="cT">מתכוננים…</div><div id="bar"><i></i></div><div id="stars"></div>
-  <div style="margin-top:6px;display:flex;gap:8px;justify-content:center"><button id="again" class="btn2">שוב</button><button id="skip" class="btn2">דלג</button><button id="recal" class="btn2">כיול מחדש</button><button id="gbtn" class="btn2">גרף</button><button id="flip" class="btn2">↔ הפוך</button><button id="exit" class="btn2" style="border-color:#f87171;color:#fecaca">✕ יציאה</button></div></div>
+  <div style="margin-top:6px;display:flex;gap:8px;justify-content:center"><button id="again" class="btn2">שוב</button><button id="skip" class="btn2">דלג</button><button id="recal" class="btn2">כיול מחדש</button><button id="gbtn" class="btn2">גרף</button><button id="flip" class="btn2">↔ הפוך</button><button id="kolExit" class="btn2" style="border-color:#f87171;color:#fecaca">✕ יציאה</button></div></div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -104,7 +104,7 @@ function listenOn(){const SR=window.SpeechRecognition||window.webkitSpeechRecogn
   r.onresult=ev=>{if(performance.now()<voBusyUntil+300)return;const t=ev.results[ev.results.length-1][0].transcript.trim();if(!t)return;heard(t)};
   r.onend=()=>{if(LISTEN.on)try{r.start()}catch(e){}};r.onerror=()=>{};try{r.start()}catch(e){}}
 function heard(t){const has=(...w)=>w.some(x=>t.includes(x));$('kb').textContent='שמעתי: '+t;
-  if(has('יציאה','צא','לתפריט'))return $('exit').click();
+  if(has('יציאה','צא','לתפריט'))return $('kolExit').click();
   if(has('שוב','עוד פעם','מההתחלה'))return $('again').click();
   if(has('דלג','הבא','תמשיך','קדימה')){if(CO.state==='between'&&CO.pause>999){CO.pause=0;if(!CO.after)CO.after=()=>{if(CO.L&&CO.di>=0)startDrill(CO.di,'again');else startLesson(CO.li)}}return $('skip').click()}
   if(has('כיול','תכייל'))return $('recal').click();
@@ -164,7 +164,7 @@ function checks(){const L=LAST.L,H=LAST.H;const r={legs:false,size:false,light:L
     const sh=Math.max(SIDE.L.shin,SIDE.R.shin);r.size=sh>=.12*H;r.steady=LAST.knee.length>=15&&stdev(LAST.knee)<.012}
   return r}
 const CHECK_TXT={legs:['רואה ברכיים, קרסוליים, עקבים ובהונות','לא רואה את כל הרגל: ברכיים עד אצבעות'],size:['הרגליים גדולות מספיק','קרבו את המצלמה, הרגליים קטנות מדי'],light:['יש מספיק אור','חשוך מדי, הדליקו אור'],steady:['יציב','המצלמה או הגוף זזים, עמדו רגע בשקט'],one:['אדם אחד בתמונה','יש עוד מישהו בתמונה']};
-function drawChecks(r){const el=$('checks');if(!r){el.style.display='none';return}el.style.display='block';
+function drawChecks(r){const el=$('kolChecks');if(!r){el.style.display='none';return}el.style.display='block';
   el.innerHTML='<b>בדיקת מצלמה</b>'+Object.keys(CHECK_TXT).map(k=>`<div style="color:${r[k]?'#86efac':'#fca5a5'}">${r[k]?'●':'○'} ${CHECK_TXT[k][r[k]?0:1]}</div>`).join('')}
 // ---- calibration state machine
 const CAL={on:false,step:'',t:0,hold:0,buf:{L:[],R:[]},tries:0,zone:null,key:'flat',quick:false,done:null,res:null,tmp:null,verify:null,spoke:''};
@@ -220,7 +220,7 @@ function finishCal(){const V=CAL.verify,hits=V.res.filter(r=>r.hit).length,score
     L:{noise:+CALD.L.noise.toFixed(2),toeRange:+(CALD.L.toe-CALD.L.base).toFixed(1),heelRange:+(CALD.L.heel-CALD.L.base).toFixed(1)},
     R:{noise:+CALD.R.noise.toFixed(2),toeRange:+(CALD.R.toe-CALD.R.base).toFixed(1),heelRange:+(CALD.R.heel-CALD.R.base).toFixed(1)},verify:CAL.res.verify,quick:CAL.quick};
   CALD.report=rep;prof().cal=CALD;saveProfiles();CAL.on=false;showReport(rep)}
-function showReport(rep){const el=$('report');const ok=rep.accuracy>=.8;const snr=s=>Math.abs(s.toeRange/s.noise).toFixed(0);
+function showReport(rep){const el=$('kolReport');const ok=rep.accuracy>=.8;const snr=s=>Math.abs(s.toeRange/s.noise).toFixed(0);
   el.innerHTML=`<h3 style="margin:0 0 8px">${ok?'✅ הכיול הצליח':'⚠️ הכיול חלש'} · ${rep.profile||''}</h3>
   <table style="width:100%;border-collapse:collapse;font-size:15px;text-align:center"><tr style="opacity:.7"><td></td><td>רגל שמאל</td><td>רגל ימין</td></tr>
   <tr><td style="text-align:right">רעש במנוחה</td><td>${rep.L.noise}</td><td>${rep.R.noise}</td></tr>
@@ -235,7 +235,7 @@ function showReport(rep){const el=$('report');const ok=rep.accuracy>=.8;const sn
   $('repCopy').onclick=()=>{const t=JSON.stringify(rep);navigator.clipboard?.writeText(t).then(()=>{$('repCopy').textContent='הועתק ✓ הדביקו בצ׳אט'}).catch(()=>{prompt('העתיקו:',t)})}}
 // ---- live debug graph (button "גרף")
 const DBG={on:false,h:[]};
-function drawDbg(){const c=$('dbg');if(!DBG.on){c.style.display='none';return}c.style.display='block';const g=c.getContext('2d'),w=c.width,h=c.height;DBG.h.push([IN.pF,IN.pB]);if(DBG.h.length>360)DBG.h.shift();
+function drawDbg(){const c=$('kolGraph');if(!DBG.on){c.style.display='none';return}c.style.display='block';const g=c.getContext('2d'),w=c.width,h=c.height;DBG.h.push([IN.pF,IN.pB]);if(DBG.h.length>360)DBG.h.shift();
   g.clearRect(0,0,w,h);g.fillStyle='rgba(13,27,42,.85)';g.fillRect(0,0,w,h);g.strokeStyle='rgba(255,255,255,.25)';[0,.25,.5,.75,1].forEach(f=>{g.beginPath();g.moveTo(0,f*h);g.lineTo(w,f*h);g.stroke()});
   const Y=p=>h/2-p/130*h/2;[['#fff',0],['#94a3b8',1]].forEach(([col,i])=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();DBG.h.forEach((v,j)=>{const x=j/360*w;j?g.lineTo(x,Y(v[i])):g.moveTo(x,Y(v[i]))});g.stroke()});
   g.fillStyle='#fff';g.font='11px system-ui';g.fillText('קדמית (לבן) / אחורית (אפור) · +100 בהונות, -100 עקבים',6,12);
@@ -442,7 +442,7 @@ onCatch=which=>{CO.err++;if(CO.state==='drill'){CO.catchN=(CO.catchN||0)+1;
   say(which==='toe'?'c_catchheel':'c_catchtoe',{force:true,gap:0});show(which==='toe'?'נתפס הקצה התחתון! הגב להר = נשארים על העקבים':'נתפס הקצה התחתון! הפנים להר = נשארים על הבהונות');
   setTimeout(()=>{if(CO.state==='drill')show(CO.cur.t)},3200)}};
 $('skip').onclick=()=>{if(CO.state==='drill'){if(CO.remed){startDrill(CO.di,'repeat');return}CO.stars.push(1);CO.weak.push(CO.cur.t);if(CO.di+1<CO.L.drills.length)startDrill(CO.di+1);else endLesson()}else if(CO.state==='between'||CO.state==='intro'){CO.pause=0}};
-$('exit').onclick=()=>{try{save()}catch(e){}try{speechSynthesis.cancel()}catch(e){}location.reload()};
+$('kolExit').onclick=()=>{try{save()}catch(e){}try{speechSynthesis.cancel()}catch(e){}location.reload()};
 $('recal').onclick=()=>{if(IN.mode!=='cam')return;const st=CO.state,pa=CO.pause,af=CO.after;CO.state='cal';startCal(()=>{CO.state='between';CO.pause=2;CO.after=()=>{if(CO.L&&CO.di>=0)startDrill(CO.di,'again');else if(af)af()}})};
 $('again').onclick=()=>{if(CO.L){if(CO.di>=0)startDrill(CO.di,'again');else startLesson(CO.li)}};
 function coachTick(dt,ph){
