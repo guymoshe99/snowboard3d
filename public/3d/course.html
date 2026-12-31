@@ -152,20 +152,32 @@ try{const sv=JSON.parse(localStorage.getItem('kol-sock')||'null');if(sv){SK.on=t
 $('cam').addEventListener('click',ev=>{const v=$('v');if(v.readyState<2)return;const rc=$('cam').getBoundingClientRect(),u=1-(ev.clientX-rc.left)/rc.width,w=(ev.clientY-rc.top)/rc.height;
   skx.drawImage(v,0,0,160,120);const px=clamp(Math.round(u*160),2,157),py=clamp(Math.round(w*120),2,117),d=skx.getImageData(px-2,py-2,5,5).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}
   const n=d.length/4,[h,sa]=hsv(r/n,g/n,b/n);if(sa<.28){show('הצבע לא בולט מספיק. נסו גרביים צבעוניות (כתום, ירוק, ורוד)');return}
-  SK.on=true;SK.h=h;try{localStorage.setItem('kol-sock',JSON.stringify(h))}catch(e){};resetFeet();show('עוקב אחרי הגרביים ✓')});
-function sockFeet(v){skx.drawImage(v,0,0,160,120);const d=skx.getImageData(0,0,160,120).data,M=new Uint8Array(160*120);
-  for(let i=0;i<160*120;i++){const [h,sa,va]=hsv(d[i*4],d[i*4+1],d[i*4+2]),dh=Math.min(Math.abs(h-SK.h),360-Math.abs(h-SK.h));M[i]=dh<18&&sa>.3&&va>.18?1:0}
-  // connected blobs (4-neighbour flood fill)
-  const lab=new Int32Array(160*120),blobs=[];let id=0;const st=[];
-  for(let i=0;i<M.length;i++){if(!M[i]||lab[i])continue;id++;let n=0,sx=0,sy=0,xx=0,yy=0,xy=0;st.push(i);lab[i]=id;
+  SK.on=true;SK.h=h;SK.s=sa;SK.tr=[];try{localStorage.setItem('kol-sock',JSON.stringify(h))}catch(e){};resetFeet();show('עוקב אחרי הגרביים ✓')});
+// steady sock tracking: wider colour window that follows the light, holes filled, each sock followed by position, smoothed, held through short dropouts
+SK.tr=SK.tr||[];SK.s=SK.s||.5;
+function sockFeet(v){skx.drawImage(v,0,0,160,120);const d=skx.getImageData(0,0,160,120).data,N=160*120,M=new Uint8Array(N);
+  const sMin=Math.max(.2,SK.s*.45);let hs=0,hc=0;
+  for(let i=0;i<N;i++){const [h,sa,va]=hsv(d[i*4],d[i*4+1],d[i*4+2]),dh=Math.min(Math.abs(h-SK.h),360-Math.abs(h-SK.h));if(dh<24&&sa>sMin&&va>.15){M[i]=1;hs+=(((h-SK.h+540)%360)-180);hc++}}
+  if(hc>80)SK.h=(SK.h+hs/hc*.05+360)%360; // follow slow light changes
+  // fill small holes: 3x3 close (dilate then erode)
+  const D=new Uint8Array(N);for(let y=1;y<119;y++)for(let x=1;x<159;x++){const i=y*160+x;D[i]=M[i]|M[i-1]|M[i+1]|M[i-160]|M[i+160]|M[i-161]|M[i-159]|M[i+159]|M[i+161]}
+  const E=new Uint8Array(N);for(let y=1;y<119;y++)for(let x=1;x<159;x++){const i=y*160+x;E[i]=D[i]&D[i-1]&D[i+1]&D[i-160]&D[i+160]}
+  const lab=new Int32Array(N),blobs=[];let id=0;const st=[];
+  for(let i=0;i<N;i++){if(!E[i]||lab[i])continue;id++;let n=0,sx=0,sy=0,xx=0,yy=0,xy=0;st.push(i);lab[i]=id;
     while(st.length){const j=st.pop(),x=j%160,y=(j/160)|0;n++;sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;
-      for(const k of [j-1,j+1,j-160,j+160]){if(k<0||k>=M.length||!M[k]||lab[k])continue;if((k%160===0&&j%160===159)||(k%160===159&&j%160===0))continue;lab[k]=id;st.push(k)}}
-    if(n>=25){const mx=sx/n,my=sy/n,a=xx/n-mx*mx,c=yy/n-my*my,b=xy/n-mx*my;let ang=.5*Math.atan2(2*b,a-c)*180/Math.PI;blobs.push({n,mx,my,ang})}}
-  blobs.sort((p,q)=>q.n-p.n);const two=blobs.slice(0,2).sort((p,q)=>p.mx-q.mx);SK.blobs=two;
-  if(!two.length)return false;IN.conf=Math.min(1,two.reduce((a,x)=>a+x.n,0)/600);
-  // keep angles continuous across the ±90 wrap
-  const un=(o,a)=>{if(o.raw!=null){while(a-o.raw>90)a-=180;while(a-o.raw<-90)a+=180}return a};
-  if(two.length===2){upFoot(FT.F,un(FT.F,two[0].ang));upFoot(FT.B,un(FT.B,two[1].ang))}else{const a=un(FT.F,two[0].ang);upFoot(FT.F,a);upFoot(FT.B,a)}
+      for(const k of [j-1,j+1,j-160,j+160]){if(k<0||k>=N||!E[k]||lab[k])continue;if((k%160===0&&j%160===159)||(k%160===159&&j%160===0))continue;lab[k]=id;st.push(k)}}
+    if(n>=40){const mx=sx/n,my=sy/n,a=xx/n-mx*mx,c=yy/n-my*my,b=xy/n-mx*my;blobs.push({n,mx,my,ang:.5*Math.atan2(2*b,a-c)*180/Math.PI})}}
+  blobs.sort((p,q)=>q.n-p.n);const cand=blobs.slice(0,2);const now=performance.now();
+  // match to the two tracked socks by nearest position
+  if(SK.tr.length<2&&cand.length===2){cand.sort((p,q)=>p.mx-q.mx);SK.tr=cand.map(c=>({...c,t:now}))}
+  else if(SK.tr.length===2){const used=new Set();for(const tr of SK.tr){let best=null,bd=1e9;cand.forEach((c,ci)=>{if(used.has(ci))return;const dd=Math.hypot(c.mx-tr.mx,c.my-tr.my);if(dd<bd){bd=dd;best=ci}});
+      if(best!=null&&bd<45){used.add(best);const c=cand[best];let a=c.ang;while(a-tr.ang>90)a-=180;while(a-tr.ang<-90)a+=180;
+        tr.mx+=(c.mx-tr.mx)*.5;tr.my+=(c.my-tr.my)*.5;tr.n+=(c.n-tr.n)*.3;tr.ang+=(a-tr.ang)*.45;tr.t=now}}}
+  else if(cand.length===1&&SK.tr.length<2){SK.tr=[{...cand[0],t:now}]}
+  // drop a sock only after 0.8 s unseen
+  SK.tr=SK.tr.filter(tr=>now-tr.t<800);SK.blobs=SK.tr;if(!SK.tr.length)return false;
+  IN.conf=Math.min(1,SK.tr.filter(tr=>now-tr.t<100).length/2);
+  const live=SK.tr.filter(tr=>now-tr.t<800);if(live.length===2){upFoot(FT.F,live[0].ang);upFoot(FT.B,live[1].ang)}else{upFoot(FT.F,live[0].ang);upFoot(FT.B,live[0].ang)}
   return true}
 async function cameraOn(){
   const v=$('v');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});await v.play();
