@@ -23,6 +23,7 @@
 <div id="start">
   <div style="font-size:64px">🏂</div>
   <p>מניחים את המצלמה על הרצפה, מהצד, כ־1 מטר מהרגליים. רק כפות הרגליים צריכות להיות בתמונה. עולים על הבהונות או על העקבים, והקרש על המסך זז איתכם.</p>
+  <div id="map" style="width:min(520px,94vw);text-align:right;background:rgba(255,255,255,.06);border-radius:16px;padding:12px 16px;max-height:46vh;overflow:auto;font-size:16px;line-height:1.9"></div>
   <button id="begin">מתחילים</button>
 </div>
 <div id="scene"></div>
@@ -163,15 +164,42 @@ let leafN=0,leafSide=0;
 const LESSON=[
  {t:'שלום! עומדים על הרצפה, רגליים ברוחב הכתפיים, ברכיים כפופות',k:'intro',need:9,ok:()=>true},
  {t:'איזו רגל קדימה? דמיינו שמישהו דוחף אתכם מאחור. הרגל שיוצאת ראשונה – קדימה',k:'stance',need:8,ok:()=>true},
- {t:'עמידה שטוחה: לא בהונות ולא עקבים. מחזיקים 5 שניות',k:'balance',need:5,ok:e=>Math.abs(e)<6},
- {t:'ברכיים כפופות, כמו לפני קפיצה קטנה',k:'knees',need:3,ok:()=>P.knee2==null||P.knee2<165},
- {t:'קצה עקבים: מרימים קצת את הבהונות ומחזיקים 5 שניות',k:'heel',need:5,ok:e=>e<-8},
- {t:'קצה בהונות: מרימים קצת את העקבים ומחזיקים 5 שניות',k:'toe',need:5,ok:e=>e>8},
+ {t:'עמידה שטוחה: לא בהונות ולא עקבים. מחזיקים 5 שניות',k:'balance',need:5,ok:(e,r)=>Math.abs(e)<6/r,hint:'balance',ht:'המשקל באמצע, בין העקבים לבהונות. נסו שוב, לאט'},
+ {t:'ברכיים כפופות, כמו לפני קפיצה קטנה',k:'knees',need:3,ok:(e,r)=>P.knee2==null||P.knee2<165+5*(r-1),hint:'knees',ht:'עוד קצת כיפוף בברכיים'},
+ {t:'קצה עקבים: מרימים קצת את הבהונות ומחזיקים 5 שניות',k:'heel',need:5,ok:(e,r)=>e<-8*r,hint:'heel',ht:'הבהונות למעלה, כאילו יושבים על כיסא נמוך'},
+ {t:'קצה בהונות: מרימים קצת את העקבים ומחזיקים 5 שניות',k:'toe',need:5,ok:(e,r)=>e>8*r,hint:'toe',ht:'העקבים למעלה, הברכיים קדימה'},
  {t:'עלה נושר: לאט לאט, מעקבים לבהונות וחזרה. שש פעמים',k:'leaf',need:6,leaf:true},
 ];
 let LI=-1,lt=0,lessonOn=false;
-function lessonShow(){const d=LESSON[LI];$('lN').textContent=`שיעור 1 · תרגיל ${LI+1} מתוך ${LESSON.length}`;$('lT').textContent=d.t;$('lB').style.width='0';lt=0;leafN=0;leafSide=0;say(d.k)}
-function lessonNext(){LI++;if(LI>=LESSON.length){lessonOn=false;$('lT').textContent='כל הכבוד! סיימתם את השיעור הראשון';$('lN').textContent='';$('lB').style.width='100%';$('lS').style.display='none';say('done');$('l2').style.display='block';return}
+// ---------- adaptive coach: watches every drill, gives a hint and makes it easier when stuck, repeats weak drills ----------
+const COURSE=[
+ {id:1,n:'שיעור 1 · עמידה וקצוות',where:'בבית, מצלמה'},{id:2,n:'שיעור 2 · גלישה ראשונה ובלימה',where:'בבית, מצלמה'},
+ {id:3,n:'שיעור 3 · החלקה צידית על העקבים',where:'בבית, מצלמה'},{id:4,n:'שיעור 4 · החלקה צידית על הבהונות',where:'בבית, מצלמה'},
+ {id:5,n:'שיעור 5 · עלה נושר על העקבים',where:'בבית, מצלמה'},{id:6,n:'שיעור 6 · עלה נושר על הבהונות',where:'בבית, מצלמה'},
+ {id:7,n:'שיעור 7 · גרלנדות – חצאי פניות',where:'בבית, מצלמה'},{id:8,n:'שיעור 8 · הפנייה הראשונה',where:'בבית, מצלמה'},
+ {id:9,n:'שיעור 9 · פניות מחוברות',where:'בבית, מצלמה'},{id:10,n:'שיעור 10 · טעויות נפוצות',where:'בבית, מצלמה'},
+ {id:11,n:'שיעור 11 · קולרסקי מלמעלה עד למטה',where:'בבית, מצלמה'},
+ {id:12,n:'בנסקו, יום 1 · עומדים בשלג, החלקה צידית',where:'על השלג, עם מדריך'},{id:13,n:'בנסקו, יום 2 · פניות ראשונות',where:'על השלג, עם מדריך'},{id:14,n:'בנסקו, יום 3 · פניות מחוברות וקולרסקי',where:'על השלג, עם מדריך'}];
+const BUILT=[1,2];
+let PROG={};try{PROG=JSON.parse(localStorage.getItem('kol-course')||'{}')}catch(e){}
+const saveProg=()=>{try{localStorage.setItem('kol-course',JSON.stringify(PROG))}catch(e){}};
+function drawMap(){const done=id=>PROG[id]&&PROG[id].done;let next=COURSE.find(c=>BUILT.includes(c.id)&&!done(c.id));
+  $('map').innerHTML='<b>מסלול הלימוד</b><br>'+COURSE.map(c=>{const p=PROG[c.id],st=p&&p.done?'✅ '+'⭐'.repeat(p.stars||1):c===next?'▶ הבא בתור':BUILT.includes(c.id)?'🔒':(c.id>11?'🏔️':'🛠️ בבנייה');
+    const weak=p&&p.weak&&p.weak.length?` <span style="color:#fbbf24">· חזרה: ${p.weak.length} תרגילים</span>`:'';
+    return `<div style="opacity:${p&&p.done||c===next?1:.55}">${st} ${c.n} <span style="opacity:.6;font-size:13px">(${c.where})</span>${weak}</div>`}).join('')}
+drawMap();
+const D={el:0,r:1,hints:0,wob:[]};let lessonStars=[],lessonWeak=[];
+function drillReset(){D.el=0;D.r=1;D.hints=0;D.wob=[]}
+function drillCheck(dt,e,d,progress,stuckMsg){D.el+=dt;D.wob.push(e);if(D.wob.length>120)D.wob.shift();
+  // stuck: plenty of time and little progress -> spoken hint, a little easier, try again
+  if(D.el>Math.max(15,d.need*3)*(D.hints+1)&&progress<.5&&D.hints<3){D.hints++;D.r=Math.max(.55,D.r*.8);if(d.hint)say(d.hint);$('lT').textContent=(d.ht||stuckMsg||'בואו ננסה שוב, לאט')+'';setTimeout(()=>{if(lessonOn||L2on)$('lT').textContent=d.t},4000)}}
+function drillStars(d){const k=D.el/Math.max(1,d.need),m=D.wob.length?D.wob.reduce((a,x)=>a+x,0)/D.wob.length:0,sd=D.wob.length?Math.sqrt(D.wob.reduce((a,x)=>a+(x-m)**2,0)/D.wob.length):0;
+  let st=k<2.2&&D.hints===0?3:k<4&&D.hints<2?2:1;if(sd>14&&st>1)st--;return st}
+function finishDrill(d,lessonId){if(d.ok===undefined&&!d.leaf&&!d.mode)return;const st=(d.k==='intro'||d.k==='stance'||d.mode==='wait')?3:drillStars(d);lessonStars.push(st);if(st===1)lessonWeak.push(d.k)}
+function finishLesson(id){const avg=lessonStars.length?lessonStars.reduce((a,x)=>a+x,0)/lessonStars.length:3;PROG[id]={done:true,stars:Math.round(avg),weak:lessonWeak.slice()};saveProg();drawMap();lessonStars=[];lessonWeak=[]}
+
+function lessonShow(){drillReset();const d=LESSON[LI];$('lN').textContent=`שיעור 1 · תרגיל ${LI+1} מתוך ${LESSON.length}`;$('lT').textContent=d.t;$('lB').style.width='0';lt=0;leafN=0;leafSide=0;say(d.k)}
+function lessonNext(){if(LI>=0&&LI<LESSON.length)finishDrill(LESSON[LI],1);LI++;if(LI>=LESSON.length){lessonOn=false;finishLesson(1);$('lT').textContent='כל הכבוד! סיימתם את השיעור הראשון';$('lN').textContent='';$('lB').style.width='100%';$('lS').style.display='none';say('done');$('l2').style.display='block';return}
   if(LI>0){say('good');$('lT').textContent='יפה מאוד!';setTimeout(lessonShow,1700)}else lessonShow()}
 $('lS').onclick=()=>{if(L2on)l2Next();else lessonNext()};
 // ---------- lesson 2: first slide on snow ----------
@@ -183,8 +211,8 @@ const L2=[
  {t:'מאטים: עולים קצת על העקבים',k:'s2slow',need:3,mode:'slow'},
  {t:'עוצרים: עקבים, לאט ובביטחון, עד שהלוח נעצר',k:'s2stop',need:1,mode:'stop'},
 ];
-function l2Show(){const d=L2[L2I];$('lN').textContent=`שיעור 2 · תרגיל ${L2I+1} מתוך ${L2.length}`;$('lT').textContent=d.t;$('lB').style.width='0';l2t=0;say(d.k)}
-function l2Next(){L2I++;if(L2I>=L2.length){L2on=false;$('lT').textContent='גלשתם בפעם הראשונה! 🏂';$('lN').textContent='';$('lB').style.width='100%';$('lS').style.display='none';say('s2done');$('go').style.display='block';return}
+let l2falls=0;function l2Show(){drillReset();const d=L2[L2I];$('lN').textContent=`שיעור 2 · תרגיל ${L2I+1} מתוך ${L2.length}`;$('lT').textContent=d.t;$('lB').style.width='0';l2t=0;say(d.k)}
+function l2Next(){if(L2I>=0&&L2I<L2.length)finishDrill(L2[L2I],2);L2I++;if(L2I>=L2.length){L2on=false;finishLesson(2);$('lT').textContent='גלשתם בפעם הראשונה! 🏂';$('lN').textContent='';$('lB').style.width='100%';$('lS').style.display='none';say('s2done');$('go').style.display='block';return}
   if(L2I>0){say('good');$('lT').textContent='יפה מאוד!';setTimeout(l2Show,1700)}else l2Show()}
 function startL2(){L2on=true;L2I=-1;speed=0;$('lS').style.display='inline-block';$('lesson').style.display='block';$('go').style.display='none';$('l2').style.display='none';l2Next()}
 function l2Tick(dt,e,visible){
@@ -195,7 +223,7 @@ function l2Tick(dt,e,visible){
     // gentle slope pulls the board; a heel edge scrapes and brakes; a toe edge at speed catches
     if(Math.abs(e)<8)speed+=.55*dt;
     if(e<-6)speed-=(1.2+Math.abs(e)/10)*dt;
-    if(e>12&&speed>1.6){fallT=2.5;speed=0;say(Date.now()-catchWarned>15000?'s2catch':'s2fall');catchWarned=Date.now();$('lT').textContent='נתפס הקצה! קמים וממשיכים';setTimeout(()=>{if(L2on)$('lT').textContent=L2[L2I].t},2500);return}
+    if(e>12&&speed>1.6){fallT=2.5;speed=0;l2falls++;D.hints++;if(l2falls>=3&&L2I>1){l2falls=0;L2I=0;setTimeout(()=>{if(L2on){$('lT').textContent='נחזור רגע לסוד האיזון';setTimeout(l2Next,1500)}},2600)}say(Date.now()-catchWarned>15000?'s2catch':'s2fall');catchWarned=Date.now();$('lT').textContent='נתפס הקצה! קמים וממשיכים';setTimeout(()=>{if(L2on)$('lT').textContent=L2[L2I].t},2500);return}
     speed=Math.max(0,Math.min(4,speed-.05*dt));
   }else if(!moving)speed=Math.max(0,speed-1.5*dt);
   if(!d||busy)return;
@@ -203,11 +231,15 @@ function l2Tick(dt,e,visible){
   else if(d.mode==='glide'){if(speed>.6&&Math.abs(e)<8)l2t+=dt}
   else if(d.mode==='slow'){if(e<-6&&speed>.1)l2t+=dt;if(speed<.6&&l2t<d.need)speed=Math.max(speed,1.5)}
   else if(d.mode==='stop'){if(speed<.15&&e<-4)l2t+=dt}
+  if(d.mode!=='wait')drillCheck(dt,e,{...d,hint:d.mode==='glide'?'s2balance':'s2slow'},l2t/d.need);
   $('lB').style.width=Math.min(100,l2t/d.need*100)+'%';if(l2t>=d.need)l2Next()}
 
 function lessonTick(dt,e,visible){if(!lessonOn||LI<0||LI>=LESSON.length||$('lT').textContent==='יפה מאוד!')return;const d=LESSON[LI];
-  if(d.leaf){const side=e<-8?-1:e>8?1:0;if(side&&side!==leafSide){leafSide=side;leafN++}$('lB').style.width=Math.min(100,leafN/d.need*100)+'%';if(leafN>=d.need)lessonNext();return}
-  if(visible&&d.ok(e))lt+=dt;else if(!d.ok(e))lt=Math.max(0,lt-dt*.5);$('lB').style.width=Math.min(100,lt/d.need*100)+'%';if(lt>=d.need)lessonNext()}
+  if(!visible)return;
+  if(d.leaf){const th=8*D.r,side=e<-th?-1:e>th?1:0;if(side&&side!==leafSide){if(Math.abs(e-(D.last??e))>0&&Math.abs(S2rate)>220){say('leaf');$('lT').textContent='לאט יותר במעבר, בלי לקפוץ';setTimeout(()=>{$('lT').textContent=d.t},2500)}else leafN++;leafSide=side}
+    D.last=e;drillCheck(dt,e,{...d,hint:'leaf',ht:'מעבירים משקל לאט, מעקבים לבהונות'},leafN/d.need);$('lB').style.width=Math.min(100,leafN/d.need*100)+'%';if(leafN>=d.need)lessonNext();return}
+  const good=d.ok(e,D.r);if(good)lt+=dt;else lt=Math.max(0,lt-dt*.5);drillCheck(dt,e,d,lt/d.need);$('lB').style.width=Math.min(100,lt/d.need*100)+'%';if(lt>=d.need)lessonNext()}
+let S2rate=0,S2prev=0;
 
 
 // ---------- draw loop ----------
@@ -228,11 +260,14 @@ let tilt=0,last=performance.now(),seenOnce=false;
   const a=Math.abs(tilt);toeEdge.material.emissiveIntensity=tilt>4?Math.min(1.2,a/15):0;heelEdge.material.emissiveIntensity=tilt<-4?Math.min(1.2,a/15):0;
   pivot.position.y=.06+Math.sin(a*Math.PI/180)*W/2;
   if(!visible){$('state').textContent=P.seen&&P.base==null?'עומדים רגע ישר…':'מחפש אותך…';$('deg').textContent='כפות הרגליים בתמונה, מהצד';$('tip').textContent='';}
-  else{ if(!seenOnce){seenOnce=true;lessonOn=true;$('lesson').style.display='block';lessonNext()}
+  else{ if(!seenOnce){seenOnce=true;$('lesson').style.display='block';
+      if(PROG[1]&&PROG[1].done){const weak=PROG[1].weak||[];if(weak.length&&!(PROG[2]&&PROG[2].done)){LESSON.splice(0,LESSON.length,...LESSON.filter(d=>weak.includes(d.k)));lessonOn=true;$('lN').textContent='חזרה קצרה';lessonNext()}else startL2()}
+      else{lessonOn=true;lessonNext()}}
     $('state').textContent=tilt>6?'בהונות':tilt<-6?'עקבים':'שטוח';$('state').style.color=tilt>6?'#16a34a':tilt<-6?'#ea580c':'#1d3557';
     $('deg').textContent=Math.round(Math.abs(tilt))+'°';$('deg').style.color='#1d3557';
     if(a>28){$('tip').textContent='יותר מדי, תחזרו קצת למרכז';$('tip').style.color='#b91c1c'}else{$('tip').textContent='';}
   }
+  S2rate=S2rate*.7+((tilt-S2prev)/Math.max(dt,1e-3))*.3;S2prev=tilt;
   lessonTick(dt,tilt,visible);l2Tick(dt,tilt,visible);
   slideX+=speed*dt;snowTex.offset.x=slideX/4;for(const t of trees){t.position.x+=speed*dt;if(t.position.x>12)t.position.x-=24}
   if(fallT>0){pivot.rotation.z=Math.sin(now/60)*.08*fallT;pivot.rotation.x=.6}else pivot.rotation.z=0;
