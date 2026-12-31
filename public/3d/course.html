@@ -34,7 +34,7 @@
   <h1>הקורס הראשון שלך</h1>
   <p>מדריך אישי בקול מלווה אותך משיעור לשיעור. המצלמה רואה את כפות הרגליים, והמדריך מחליט מתי ממשיכים ומתי חוזרים. בסוף הקורס אתם מוכנים ליום הראשון בשלג.</p>
   <div id="map" class="glass"></div>
-  <p style="font-size:15px">🧦 גרביים בצבע בולט (כתום, ירוק, ורוד). 📷 הטלפון או הלפטופ על הרצפה, בזווית אלכסונית, כמטר מהרגליים. רואים רק את כפות הרגליים. אחרי שהמצלמה נפתחת, לוחצים על הגרב בתמונה הקטנה.<br>🔒 הווידאו לא יוצא מהמכשיר. מתרגלים במקום פנוי. זה לא מחליף מדריך בשלג.</p>
+  <p style="font-size:15px">📷 המצלמה רואה את הרגליים מהברכיים ומטה, כולל כפות הרגליים. הלפטופ על כיסא או על הרצפה, כשני מטר מכם. שלד ירוק יופיע על הרגליים.<br>🔒 הווידאו לא יוצא מהמכשיר. מתרגלים במקום פנוי. זה לא מחליף מדריך בשלג.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="begin" class="btn">מתחילים</button><button id="keys" class="btn2">בלי מצלמה (מקלדת)</button><button id="reset" class="btn2">מתחילים מחדש</button></div>
 </div>
 <div id="scene"></div>
@@ -148,11 +148,11 @@ function feetFromPose(L,Wd,Ht){const vis=i=>(L[i].visibility??1),ok=i=>vis(i)>.3
 // ---- feet only: bright socks. Tap a sock in the camera picture; each sock's angle is tracked on its own ----
 const SK={on:false,h:0,cv:document.createElement('canvas'),blobs:[]};SK.cv.width=160;SK.cv.height=120;const skx=SK.cv.getContext('2d',{willReadFrequently:true});
 const hsv=(r,g,b)=>{r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m;let h=0;if(d){h=M===r?((g-b)/d)%6:M===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,M?d/M:0,M]};
-try{const sv=JSON.parse(localStorage.getItem('kol-sock')||'null');if(sv){SK.on=true;SK.h=sv}}catch(e){}
+try{localStorage.removeItem('kol-sock')}catch(e){}
 $('cam').addEventListener('click',ev=>{const v=$('v');if(v.readyState<2)return;const rc=$('cam').getBoundingClientRect(),u=1-(ev.clientX-rc.left)/rc.width,w=(ev.clientY-rc.top)/rc.height;
   skx.drawImage(v,0,0,160,120);const px=clamp(Math.round(u*160),2,157),py=clamp(Math.round(w*120),2,117),d=skx.getImageData(px-2,py-2,5,5).data;let r=0,g=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];g+=d[i+1];b+=d[i+2]}
   const n=d.length/4,[h,sa]=hsv(r/n,g/n,b/n);if(sa<.28){show('הצבע לא בולט מספיק. נסו גרביים צבעוניות (כתום, ירוק, ורוד)');return}
-  SK.on=true;SK.h=h;SK.s=sa;SK.tr=[];try{localStorage.setItem('kol-sock',JSON.stringify(h))}catch(e){};resetFeet();show('עוקב אחרי הגרביים ✓')});
+  SK.on=true;SK.h=h;SK.s=sa;SK.tr=[];resetFeet();show('עוקב אחרי הגרביים ✓')});
 // steady sock tracking: wider colour window that follows the light, holes filled, each sock followed by position, smoothed, held through short dropouts
 SK.tr=SK.tr||[];SK.s=SK.s||.5;
 function sockFeet(v){skx.drawImage(v,0,0,160,120);const d=skx.getImageData(0,0,160,120).data,N=160*120,M=new Uint8Array(N);
@@ -190,10 +190,12 @@ async function cameraOn(){
     cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);const r=SK.on||!lm?{}:lm.detectForVideo(v,performance.now()),L=r.landmarks&&r.landmarks[0];
     if(SK.on){if(sockFeet(v))IN.seen=performance.now();const k=cv.width/160;cx.lineWidth=6;cx.strokeStyle='#37d67a';SK.blobs.forEach((b,i)=>{const r=Math.sqrt(b.n)*k*.7,dx=Math.cos(b.ang*D2R)*r,dy=Math.sin(b.ang*D2R)*r;cx.beginPath();cx.ellipse(b.mx*k,b.my*k,r,r*.45,b.ang*D2R,0,7);cx.stroke();cx.beginPath();cx.moveTo(b.mx*k-dx,b.my*k-dy);cx.lineTo(b.mx*k+dx,b.my*k+dy);cx.stroke()});return}
     if(!L){IN.conf=0;return}
-    if(feetFromPose(L,cv.width,cv.height))IN.seen=performance.now();
+    // smooth the skeleton so it does not shake
+    if(!SK.prevL)SK.prevL=L.map(p=>({...p}));else L.forEach((p,i)=>{const q=SK.prevL[i];q.x+=(p.x-q.x)*.45;q.y+=(p.y-q.y)*.45;q.visibility=p.visibility});const Ls=SK.prevL;
+    if(feetFromPose(Ls,cv.width,cv.height))IN.seen=performance.now();
     cx.lineWidth=6;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
-    [[25,27],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]].forEach(([a,b])=>{if((L[a].visibility??1)<.2||(L[b].visibility??1)<.2)return;cx.beginPath();cx.moveTo(L[a].x*cv.width,L[a].y*cv.height);cx.lineTo(L[b].x*cv.width,L[b].y*cv.height);cx.stroke()});
-    [29,30,31,32].forEach(i=>{if((L[i].visibility??1)<.2)return;cx.beginPath();cx.arc(L[i].x*cv.width,L[i].y*cv.height,9,0,7);cx.fill()})})()}
+    [[23,25],[24,26],[25,27],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[23,24]].forEach(([a,b])=>{if((Ls[a].visibility??1)<.3||(Ls[b].visibility??1)<.3)return;cx.beginPath();cx.moveTo(Ls[a].x*cv.width,Ls[a].y*cv.height);cx.lineTo(Ls[b].x*cv.width,Ls[b].y*cv.height);cx.stroke()});
+    [25,26,27,28,29,30,31,32].forEach(i=>{if((Ls[i].visibility??1)<.3)return;cx.beginPath();cx.arc(Ls[i].x*cv.width,Ls[i].y*cv.height,8,0,7);cx.fill()})})()}
 // keyboard: ↑ toes, ↓ heels (hold Shift for more), A = release the front foot, D = release the back foot
 const K={};addEventListener('keydown',e=>{K[e.code]=1});addEventListener('keyup',e=>{K[e.code]=0});
 function keyInput(dt){let t=((K.ArrowUp?1:0)-(K.ArrowDown?1:0))*(K.ShiftLeft||K.ShiftRight?24:18)+((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*6;
@@ -300,7 +302,7 @@ const save=()=>{try{localStorage.setItem('kol-course2',JSON.stringify(PROG))}cat
 function drawMap(){const nxt=LESSONS.find(l=>!(PROG[l.id]&&PROG[l.id].done));
   $('map').innerHTML='<b>הקורס: 6 שיעורים ליום הראשון בשלג</b>'+LESSONS.map(l=>{const p=PROG[l.id];return `<div style="opacity:${p&&p.done||l===nxt?1:.55}">${p&&p.done?'✅ '+'⭐'.repeat(p.stars):l===nxt?'▶':'🔒'} שיעור ${l.id} · ${l.name}${p&&p.weak&&p.weak.length?' <span style="color:#fbbf24;font-size:13px">· יש מה לחזק</span>':''}</div>`}).join('')}
 drawMap();
-$('reset').onclick=()=>{PROG={};save();drawMap()};
+$('reset').onclick=()=>{try{['kol-course2','kol-cal','kol-sock'].forEach(k=>localStorage.removeItem(k))}catch(e){};location.reload()};
 
 const CO={L:null,li:0,di:-1,state:'idle',el:0,prog:0,tries:0,backs:0,err:0,wob:[],hintT:0,sw:{n:0,side:0},leaf:{x0:0,n:0,phase:0},slow0:0,stars:[],weak:[],pause:0};
 function show(t,n){if(t!=null)$('cT').textContent=t;if(n!=null)$('cN').textContent=n}
@@ -436,7 +438,7 @@ function go(mode){$('start').style.display='none';audioOn();preload();listenOn()
   else cameraOn().catch(e=>{console.log(e);show('אין גישה למצלמה. אפשר להמשיך עם המקלדת','');IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · A/D משחררים רגל'});
   say('c_welcome',{force:true});const first=LESSONS.findIndex(l=>!(PROG[l.id]&&PROG[l.id].done));
   const begin=()=>startLesson(first<0?0:first);
-  CO.state='between';CO.pause=10;CO.after=()=>{if(IN.mode==='cam'){CO.state='cal';const wait=()=>{if(FT.F.raw!=null||FT.B.raw!=null)startCal(()=>{CO.state='between';CO.pause=3;CO.after=begin});else{show(SK.on?'מחכה לראות את הגרביים…':'לחצו על הגרב בתמונה הקטנה למעלה','');setTimeout(wait,500)}};wait()}else begin()};show('ברוכים הבאים! המדריך כאן איתכם','')}
+  CO.state='between';CO.pause=10;CO.after=()=>{if(IN.mode==='cam'){CO.state='cal';const wait=()=>{if(FT.F.raw!=null||FT.B.raw!=null)startCal(()=>{CO.state='between';CO.pause=3;CO.after=begin});else{show(SK.on?'מחכה לראות את הגרביים…':'מחכה לראות את הרגליים: מהברכיים ועד כפות הרגליים','');setTimeout(wait,500)}};wait()}else begin()};show('ברוכים הבאים! המדריך כאן איתכם','')}
 $('begin').onclick=()=>go('cam');$('keys').onclick=()=>go('keys');
 </script>
 </body>
