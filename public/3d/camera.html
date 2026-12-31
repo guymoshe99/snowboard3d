@@ -54,7 +54,7 @@ const $=id=>document.getElementById(id);
 // ---------- board scene ----------
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);$('scene').appendChild(R.domElement);
 const S=new THREE.Scene();S.background=new THREE.Color(0xdfeefb);S.fog=new THREE.Fog(0xdfeefb,8,22);
-const C=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,.1,100);C.position.set(0,1.7,4.2);C.lookAt(0,.25,0);
+const C=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,.1,100);C.position.set(1.2,1.9,4.6);C.lookAt(0,.7,0);
 S.add(new THREE.HemisphereLight(0xffffff,0x9db4c8,1.1));const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(2,5,3);S.add(sun);
 const snow=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.MeshStandardMaterial({color:0xf7fbff,roughness:1}));snow.rotation.x=-Math.PI/2;S.add(snow);
 // board: rounded outline extruded
@@ -79,6 +79,44 @@ const snowTex=new THREE.CanvasTexture(snowCv);snowTex.wrapS=snowTex.wrapT=THREE.
 const trees=[];const tG=new THREE.ConeGeometry(.35,1.4,8),tM=new THREE.MeshStandardMaterial({color:0x2f5d3a,roughness:.9}),pM=new THREE.MeshStandardMaterial({color:0xe11d48});
 for(let i=0;i<26;i++){const t=new THREE.Mesh(i%5===0?new THREE.CylinderGeometry(.03,.03,1.2):tG,i%5===0?pM:tM);const side=i%2?1:-1;t.position.set(-12+Math.random()*24,i%5===0?.6:.7,side*(2.5+Math.random()*6)-(side<0?2:0));trees.push(t);S.add(t)}
 let slideX=0;
+// ---------- rider avatar on the board: mirrors your edge and knees ----------
+const skin=new THREE.MeshStandardMaterial({color:0xf1c27d,roughness:.8}),jacket=new THREE.MeshStandardMaterial({color:0xe11d48,roughness:.7}),pants=new THREE.MeshStandardMaterial({color:0x1f2937,roughness:.8}),helm=new THREE.MeshStandardMaterial({color:0x111827,roughness:.4});
+const cap=(r,l,m)=>new THREE.Mesh(new THREE.CapsuleGeometry(r,l,6,12),m);
+const rider=new THREE.Group();pivot.add(rider);
+// legs: hip -> knee -> ankle, feet on the board at x=±0.27 (stance across the board, facing +z)
+const legs=[-.27,.27].map(x=>{const hipJ=new THREE.Group(),thigh=cap(.06,.32,pants),kneeJ=new THREE.Group(),shin=cap(.055,.32,pants);
+  thigh.position.y=-.2;kneeJ.position.y=-.4;shin.position.y=-.2;hipJ.add(thigh);hipJ.add(kneeJ);kneeJ.add(shin);rider.add(hipJ);return {x,hipJ,kneeJ}});
+const torso=cap(.14,.38,jacket);rider.add(torso);const head=new THREE.Mesh(new THREE.SphereGeometry(.12,16,12),skin);rider.add(head);const helmet=new THREE.Mesh(new THREE.SphereGeometry(.13,16,8,0,Math.PI*2,0,Math.PI/2),helm);head.add(helmet);
+const armL=cap(.045,.42,jacket),armR=cap(.045,.42,jacket);rider.add(armL,armR);
+function poseRider(edge,knee){ // knee: 0 = straight, 1 = deep bend
+  const ang=THREE.MathUtils.degToRad(12+30*knee),shinLen=.4,thighLen=.4;
+  const hipY=.09+Math.cos(ang)*(shinLen+thighLen);
+  legs.forEach(l=>{l.hipJ.position.set(l.x*.85,hipY,0);l.hipJ.rotation.set(-ang,0,0);l.kneeJ.rotation.x=ang*2;});
+  // body leans with the edge (toes = forward toward +z, heels = back)
+  const lean=THREE.MathUtils.degToRad(-edge*.6);
+  torso.position.set(0,hipY+.3,Math.sin(-lean)*.12);torso.rotation.set(-lean,0,0);
+  head.position.set(0,hipY+.62,Math.sin(-lean)*.28);
+  armL.position.set(-.3,hipY+.4,Math.sin(-lean)*.15);armL.rotation.set(-lean,0,1.1);armR.position.set(.3,hipY+.4,Math.sin(-lean)*.15);armR.rotation.set(-lean,0,-1.1);
+  rider.rotation.y=Math.PI*0}
+// ---------- snow cross-section: what this edge does on real snow ----------
+const xs=document.createElement('canvas');xs.width=360;xs.height=230;Object.assign(xs.style,{position:'fixed',left:'12px',bottom:'12px',width:'min(42vw,320px)',borderRadius:'14px',background:'rgba(13,27,42,.82)',zIndex:3});document.body.appendChild(xs);const xg=xs.getContext('2d');
+function drawSection(e,spd){const W2=360,H2=230;xg.clearRect(0,0,W2,H2);xg.fillStyle='#fff';xg.font='700 16px system-ui';xg.textAlign='center';xg.fillText('מה קורה בשלג אמיתי',W2/2,22);
+  // slope (falling to the right = downhill), board seen from its tail
+  const sl=-.22;xg.save();xg.translate(W2/2,130);xg.rotate(sl);
+  xg.fillStyle='#e8f1fb';xg.fillRect(-240,0,480,120);xg.strokeStyle='#9db4c8';xg.lineWidth=2;xg.beginPath();xg.moveTo(-240,0);xg.lineTo(240,0);xg.stroke();
+  const a=THREE.MathUtils.degToRad(-e);xg.save();xg.rotate(a);xg.fillStyle='#1d3557';xg.fillRect(-70,-10,140,10);
+  xg.fillStyle='#37d67a';xg.fillRect(62,-12,8,14);xg.fillStyle='#ff8a3d';xg.fillRect(-70,-12,8,14);xg.restore();
+  // edge digging in
+  if(Math.abs(e)>5){const side=e>0?1:-1;xg.fillStyle='rgba(255,255,255,.95)';for(let i=0;i<10;i++){xg.beginPath();xg.arc(side*(70+Math.random()*25),-(Math.random()*25),2+Math.random()*2,0,7);xg.fill()}}
+  xg.restore();
+  // explanation
+  let t1,t2,col;
+  if(Math.abs(e)<5){t1='לוח שטוח';t2=spd>.3?'הלוח מחליק ישר למטה. מהירות עולה':'שטוח על מדרון = מתחילים להחליק';col='#93c5fd'}
+  else if(e<0){t1='קצה עקבים נכנס לשלג';t2=Math.abs(e)>15?'בולם חזק: הלוח כמעט עוצר':'הלוח מחליק הצידה ומאט';col='#ff8a3d'}
+  else {t1='קצה בהונות נכנס לשלג';t2=spd>1.6?'זהירות! במהירות עם לוח שטוח זה מסוכן':'פנים למדרון: מחליקים הצידה ובולמים';col='#37d67a'}
+  xg.fillStyle=col;xg.font='800 18px system-ui';xg.fillText(t1,W2/2,192);xg.fillStyle='#fff';xg.font='500 14px system-ui';xg.fillText(t2,W2/2,214);
+  xg.fillStyle='rgba(255,255,255,.6)';xg.font='12px system-ui';xg.textAlign='right';xg.fillText('↘ למטה במדרון',W2-12,46)}
+
 addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
 
 // ---------- pose ----------
@@ -268,6 +306,7 @@ let tilt=0,last=performance.now(),seenOnce=false;
     if(a>28){$('tip').textContent='יותר מדי, תחזרו קצת למרכז';$('tip').style.color='#b91c1c'}else{$('tip').textContent='';}
   }
   S2rate=S2rate*.7+((tilt-S2prev)/Math.max(dt,1e-3))*.3;S2prev=tilt;
+  poseRider(tilt,P.knee2!=null?Math.max(0,Math.min(1,(180-P.knee2)/50)):.5);drawSection(tilt,typeof speed==='number'?speed:0);
   lessonTick(dt,tilt,visible);l2Tick(dt,tilt,visible);
   slideX+=speed*dt;snowTex.offset.x=slideX/4;for(const t of trees){t.position.x+=speed*dt;if(t.position.x>12)t.position.x-=24}
   if(fallT>0){pivot.rotation.z=Math.sin(now/60)*.08*fallT;pivot.rotation.x=.6}else pivot.rotation.z=0;
