@@ -487,7 +487,7 @@ function frame(){requestAnimationFrame(frame);const now=performance.now(),dt=Mat
   spG.attributes.position.needsUpdate=true;
   // HUD
   const chip=$('seen');if(CAL.on&&live().length){chip.textContent='רואה את הרגליים ✓ '+Math.round(IN.conf*100)+'%';chip.style.background='#16a34a'}else if(ok){chip.textContent=IN.mode==='keys'?'מקלדת ✓':'רואה אותך ✓ '+Math.round(IN.conf*100)+'%';chip.style.background='#16a34a'}else if(IN.seen){chip.textContent='קולט… עומדים רגע ישר';chip.style.background='#d97706'}else{chip.textContent='לא רואה רגליים';chip.style.background='#b91c1c'}
-  const f=x=>x>5?'בהונות '+Math.round(x)+'°':x<-5?'עקבים '+Math.round(-x)+'°':'שטוח';$('hF').textContent=ok?f(IN.eF):'–';$('hB').textContent=ok?f(IN.eB):'–';$('hS').textContent=Math.round(ph.speed*3.6);
+  const f=x=>x>5?'בהונות '+Math.round(x)+'°':x<-5?'עקבים '+Math.round(-x)+'°':'שטוח';const sh=ok||CAL.on&&live().length;$('hF').textContent=sh?f(IN.eF):'–';$('hB').textContent=sh?f(IN.eB):'–';$('hS').textContent=Math.round(ph.speed*3.6);
   { const X=v=>(50+clamp(v,-30,30)/30*50)+'%'; // toes on the left of the bar (RTL reading: toes ▶ ... ◀ heels)
     $('mN').style.left=X(IN.e);$('mF').style.left=X(IN.eF);$('mB').style.left=X(IN.eB);
     const z=CAL.on?CAL.zone:(CO.state==='drill'?zoneFor(CO.cur):null),zb=$('mZone');
