@@ -30,6 +30,11 @@
 <div id="state">מחפש אותך…</div>
 <div id="deg"></div>
 <div id="tip"></div>
+<div id="seen" style="position:fixed;top:12px;right:12px;z-index:4;font:800 17px system-ui;padding:8px 14px;border-radius:999px;background:#b91c1c;color:#fff">לא רואה רגליים</div>
+<div id="hud" style="position:fixed;right:12px;top:60px;z-index:3;background:rgba(13,27,42,.78);border-radius:14px;padding:10px 14px;font:600 15px/1.7 system-ui;min-width:190px;display:none">
+ <div>רגל קדמית: <b id="fF">–</b></div><div>רגל אחורית: <b id="fB">–</b></div>
+ <div>פיתול הבורד: <b id="fT">–</b></div><div>רוחב עמידה: <b id="fW">–</b></div><div>ברכיים: <b id="fK">–</b></div>
+</div>
 <button id="flip" style="position:fixed;top:12px;left:calc(12px + min(34vw,260px) + 10px);z-index:4;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:10px;font:700 15px system-ui;padding:8px 12px;cursor:pointer">↔ הפוך</button>
 <div id="sockTip" style="position:fixed;top:calc(12px + min(34vw,260px)*4/3 + 8px);left:12px;width:min(34vw,260px);font-size:13px;opacity:.85;z-index:3">גרביים בולטות? לחצו על הגרב בתמונה</div>
 <button id="go">לגלוש בקולרסקי ←</button>
@@ -66,15 +71,27 @@ addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerW
 // ---------- pose ----------
 const P={edge:0,raw:null,base:null,samples:[],seen:0,knee:180,lastTip:0};
 let flip=1;try{flip=+localStorage.getItem('kol-flip')||1}catch(e){}
-$('flip').onclick=()=>{flip=-flip;try{localStorage.setItem('kol-flip',flip)}catch(e){};P.base=null;P.samples=[];P.raw=null};
+$('flip').onclick=()=>{flip=-flip;try{localStorage.setItem('kol-flip',flip)}catch(e){};P.base=null;P.samples=[];P.raw=null;resetFeet()};
 // --- feet from the pose model (image points, camera at floor level from the side) ---
-function feetFromPose(L,Wd,Ht){const ok=i=>(L[i].visibility??1)>.3;
-  // heel height above the toes, measured in shin lengths: works from the side, the front or behind
-  const one=(k,a,h,t)=>{if(!ok(h)||!ok(t)||!ok(a))return null;
-    const shin=ok(k)?Math.hypot((L[k].x-L[a].x)*Wd,(L[k].y-L[a].y)*Ht):0;const ref=Math.max(shin,P.shinMax*.9||0,40);if(shin>P.shinMax)P.shinMax=shin;
-    return ((L[t].y-L[h].y)*Ht)/ref};
-  const f=[one(25,27,29,31),one(26,28,30,32)].filter(v=>v!=null);if(!f.length)return null;
-  return {raw:(f.reduce((a,x)=>a+x,0)/f.length)*160}}
+function feetFromPose(L,Wd,Ht){const vis=i=>(L[i].visibility??1),ok=i=>vis(i)>.3;
+  const foot=(k,a,h,t)=>{if(!ok(h)||!ok(t)||!ok(a))return null;
+    const shin=ok(k)?Math.hypot((L[k].x-L[a].x)*Wd,(L[k].y-L[a].y)*Ht):0;if(shin>P.shinMax)P.shinMax=shin;const ref=Math.max(shin,P.shinMax*.9,40);
+    return {v:((L[t].y-L[h].y)*Ht)/ref*160,x:L[a].x*Wd,y:L[a].y*Ht,ref}};
+  const l=foot(25,27,29,31),r=foot(26,28,30,32);
+  const conf=[27,28,29,30,31,32].reduce((s,i)=>s+vis(i),0)/6;
+  if(!l&&!r)return {conf};
+  // front foot = the one lower in the picture (closer to the camera); if level, the left one
+  let F=l,B=r;if(l&&r&&r.y>l.y+8){F=r;B=l}
+  const ang=(h,k,a)=>{if(!ok(h)||!ok(k)||!ok(a))return null;const v1=[L[h].x-L[k].x,L[h].y-L[k].y],v2=[L[a].x-L[k].x,L[a].y-L[k].y];return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)+1e-9))))*180/Math.PI};
+  const ks=[ang(23,25,27),ang(24,26,28)].filter(x=>x!=null);
+  const width=l&&r?Math.hypot(l.x-r.x,l.y-r.y)/Math.max(l.ref,r.ref):null;
+  return {conf,F:F?F.v:null,B:B?B.v:null,width,knee:ks.length?ks.reduce((a,x)=>a+x,0)/ks.length:null}}
+// per-foot smoothing and silent zeroing
+const FT={F:{raw:null,base:null,s:[],e:0},B:{raw:null,base:null,s:[],e:0}};
+function upFoot(o,raw){if(raw==null)return;o.raw=o.raw==null?raw:o.raw*.6+raw*.4;
+  if(o.base==null){o.s.push(o.raw);if(o.s.length>=15){const q=[...o.s].sort((a,b)=>a-b);o.base=q[q.length>>1]}return}
+  let e=(o.raw-o.base)*flip;if(Math.abs(e)<4)o.base+=(o.raw-o.base)*.004;o.e=Math.max(-40,Math.min(40,e))}
+const resetFeet=()=>{for(const k in FT)Object.assign(FT[k],{raw:null,base:null,s:[],e:0})};
 P.shinMax=0;
 // --- bright sock colour tracking (tap the sock to pick its colour) ---
 const sock={on:false,h:0,cv:document.createElement('canvas')};sock.cv.width=160;sock.cv.height=120;const sx=sock.cv.getContext('2d',{willReadFrequently:true});
@@ -111,13 +128,15 @@ async function start(){
       cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);
       let res=null;
       if(sock.on){res=feetFromSock(v);if(res){const k=cv.width/160;cx.strokeStyle='#37d67a';cx.lineWidth=6;cx.beginPath();cx.arc(res.box[0]*k,res.box[1]*k,Math.sqrt(res.box[2])*k*.6,0,7);cx.stroke()}}
-      else{const r=lm.detectForVideo(v,performance.now()),L2=r.landmarks&&r.landmarks[0];
-        if(L2){res=feetFromPose(L2,cv.width,cv.height);
+      else{const r=lm.detectForVideo(v,performance.now()),L2=r.landmarks&&r.landmarks[0];if(!L2){P.seen=0;P.conf=0}
+        if(L2){const d=feetFromPose(L2,cv.width,cv.height);P.conf=d.conf;
+          if(d.F!=null||d.B!=null){upFoot(FT.F,d.F);upFoot(FT.B,d.B);P.width=d.width;P.knee2=d.knee;
+            const es=[FT.F,FT.B].filter(o=>o.base!=null).map(o=>o.e);
+            if(es.length){P.base=0;P.edge=Math.max(-35,Math.min(35,es.reduce((a,x)=>a+x,0)/es.length));P.seen=performance.now()}else{P.seen=performance.now();P.base=null}}
           cx.lineWidth=6;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
           [[25,27],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]].forEach(([a,b])=>{if((L2[a].visibility??1)<.2||(L2[b].visibility??1)<.2)return;cx.beginPath();cx.moveTo(L2[a].x*cv.width,L2[a].y*cv.height);cx.lineTo(L2[b].x*cv.width,L2[b].y*cv.height);cx.stroke()});
           [29,30,31,32].forEach(i=>{if((L2[i].visibility??1)<.2)return;cx.beginPath();cx.arc(L2[i].x*cv.width,L2[i].y*cv.height,9,0,7);cx.fill()})}}
-      if(!res){P.seen=0;return}
-      update(res.raw);P.seen=performance.now();P.knee=150;
+      if(sock.on){if(!res){P.seen=0;return}update(res.raw);P.seen=performance.now();P.conf=1}
     })();
   }catch(e){console.log(e);$('state').textContent='אין מצלמה';$('tip').textContent='צריך לאשר גישה למצלמה, ולפתוח את הדף בכתובת https';}
 }
@@ -129,7 +148,16 @@ let tilt=0,last=performance.now(),seenOnce=false;
 (function frame(){requestAnimationFrame(frame);const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
   const visible=now-P.seen<500&&P.base!=null;
   const target=visible?P.edge:0;tilt+=(target-tilt)*Math.min(1,8*dt);
-  pivot.rotation.x=tilt*Math.PI/180; // + toe edge lifts the heel side, board digs on the toe side (toward viewer)
+  pivot.rotation.x=tilt*Math.PI/180;
+  // each foot tilts on its own: the board twists like a real snowboard
+  const live=visible&&!sock.on;feet[0].rotation.x=live?(FT.B.e-tilt)*Math.PI/180:0;feet[1].rotation.x=live?(FT.F.e-tilt)*Math.PI/180:0;
+  const chip=$('seen');if(visible){chip.textContent='רואה אותך ✓ '+Math.round((P.conf||1)*100)+'%';chip.style.background='#16a34a'}else if(P.seen){chip.textContent='קולט… עומדים רגע';chip.style.background='#d97706'}else{chip.textContent='לא רואה רגליים';chip.style.background='#b91c1c'}
+  const fmt=x=>x>5?'בהונות '+Math.round(x)+'°':x<-5?'עקבים '+Math.round(-x)+'°':'שטוח';
+  $('hud').style.display=live?'block':'none';
+  if(live){$('fF').textContent=FT.F.base!=null?fmt(FT.F.e):'–';$('fB').textContent=FT.B.base!=null?fmt(FT.B.e):'–';
+    const tw=FT.F.e-FT.B.e;$('fT').textContent=Math.abs(tw)<6?'אין':(tw>0?'קדמית לבהונות':'קדמית לעקבים')+' '+Math.round(Math.abs(tw))+'°';
+    $('fW').textContent=P.width!=null?(P.width<1?'צרה':P.width>1.8?'רחבה':'טובה'):'–';
+    $('fK').textContent=P.knee2!=null?(P.knee2>165?'נעולות!':'כפופות '+Math.round(180-P.knee2)+'°'):'לא בתמונה'} // + toe edge lifts the heel side, board digs on the toe side (toward viewer)
   const a=Math.abs(tilt);toeEdge.material.emissiveIntensity=tilt>4?Math.min(1.2,a/15):0;heelEdge.material.emissiveIntensity=tilt<-4?Math.min(1.2,a/15):0;
   pivot.position.y=.06+Math.sin(a*Math.PI/180)*W/2;
   if(!visible){$('state').textContent=P.seen&&P.base==null?'עומדים רגע ישר…':'מחפש אותך…';$('deg').textContent='כפות הרגליים בתמונה, מהצד';$('tip').textContent='';}
