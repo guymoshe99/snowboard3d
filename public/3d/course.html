@@ -249,8 +249,12 @@ async function cameraOn(){
   v.srcObject=st;try{await v.play()}catch(e){}
   IN.mode='cam';camMsg('המצלמה פועלת. טוען את זיהוי הרגליים…',0);
   let lm=null,V,fs;
-  try{V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
-    fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm')}catch(e){throw new Error('NET:'+e.message)}
+  const MIR=['https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14','https://fastly.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14','https://gcore.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14','https://unpkg.com/@mediapipe/tasks-vision@0.10.14','https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18'];
+  let lastErr='';
+  for(let tr=0;tr<2&&!fs;tr++)for(const m of MIR){try{camMsg('המצלמה פועלת. טוען את זיהוי הרגליים…'+(tr||m!==MIR[0]?' (ניסיון נוסף)':''),0);
+      V=await import(m+'/vision_bundle.mjs');fs=await V.FilesetResolver.forVisionTasks(m+'/wasm');break}
+    catch(e){lastErr=(m.split('/')[2])+': '+(e&&e.message||e);console.warn('pose load failed',lastErr);V=null;fs=null}}
+  if(!fs)throw new Error('NET:'+lastErr+' | '+location.protocol+' '+(window.isSecureContext?'secure':'insecure')+(window.top!==window?' iframe':''));
   const opt=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:d},runningMode:'VIDEO',numPoses:2,minPoseDetectionConfidence:.5,minPosePresenceConfidence:.5,minTrackingConfidence:.5});
   try{lm=await V.PoseLandmarker.createFromOptions(fs,opt('GPU'))}catch(e){try{lm=await V.PoseLandmarker.createFromOptions(fs,opt('CPU'))}catch(e2){throw new Error('MODEL:'+e2.message)}}
   camMsg('',0);
@@ -515,9 +519,9 @@ function camFail(e){console.log(e);const k=String(e&&e.message||e);let t;
   else if(k.startsWith('CAM:NotFound'))t='לא נמצאה מצלמה במחשב.';
   else if(k.startsWith('CAM:NotReadable'))t='המצלמה תפוסה ע״י תוכנה אחרת (זום/וואטסאפ/טאב אחר). סגרו אותה ולחצו "נסה שוב".';
   else if(k==='NOAPI')t='הדפדפן לא נותן גישה למצלמה מהקובץ הזה. פתחו את הקובץ ב-Chrome (גרירה לחלון כרום).';
-  else if(k.startsWith('NET:')||k.startsWith('MODEL:'))t='המצלמה עובדת, אבל זיהוי הרגליים לא נטען (צריך אינטרנט). בדקו חיבור ולחצו "נסה שוב".';
+  else if(k.startsWith('NET:')||k.startsWith('MODEL:'))t='המצלמה עובדת, אבל הדפדפן חסם את הורדת זיהוי הרגליים מכל השרתים. צלמו לי את המסך הזה (כולל השורה הקטנה למטה) ולחצו "נסה שוב".';
   else t='בעיה בהפעלת המצלמה: '+k.replace(/</g,'');
-  camMsg('📷 '+t+'<div style="font-size:12px;opacity:.6;margin-top:6px;direction:ltr">'+k.replace(/</g,'').slice(0,90)+'</div>',1)}
+  camMsg('📷 '+t+'<div style="font-size:12px;opacity:.6;margin-top:6px;direction:ltr">'+k.replace(/</g,'').slice(0,220)+'</div>',1)}
 function go(mode){$('start').style.display='none';audioOn();preload();listenOn();
   if(mode==='keys'){IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · ← → קצה עדין · Shift = יותר · A משחרר קדמית · D משחרר אחורית'}
   else cameraOn().catch(camFail);
