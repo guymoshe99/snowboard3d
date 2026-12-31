@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>קורס סנובורד ראשון</title>
+<style>
+  html,body{margin:0;height:100%;background:#0d1b2a;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  #scene{position:fixed;inset:0}
+  .glass{background:rgba(13,27,42,.8);backdrop-filter:blur(6px);border-radius:16px}
+  #start{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:linear-gradient(#0d1b2a,#1d3557);text-align:center;padding:20px;overflow:auto}
+  #start h1{margin:0;font-size:clamp(30px,6vw,52px)}
+  #start p{margin:0;max-width:560px;font-size:17px;line-height:1.55;opacity:.9}
+  #map{width:min(560px,94vw);text-align:right;padding:12px 16px;font-size:16px;line-height:2}
+  .btn{background:#37d67a;color:#062;border:0;border-radius:999px;font:900 22px system-ui;padding:14px 38px;cursor:pointer}
+  .btn2{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:12px;font:600 14px system-ui;padding:6px 14px;cursor:pointer}
+  #cam{position:fixed;top:10px;left:10px;width:min(26vw,190px);aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#000;border:2px solid rgba(255,255,255,.35);z-index:5}
+  #cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  #seen{position:fixed;top:10px;right:10px;z-index:6;font:800 15px system-ui;padding:7px 13px;border-radius:999px;background:#b91c1c}
+  #coach{position:fixed;left:50%;transform:translateX(-50%);top:30px;width:min(560px,60vw);z-index:6;padding:12px 16px;text-align:center}
+  #cN{font-size:13px;opacity:.75}#cT{font:800 clamp(18px,3.4vw,24px)/1.35 system-ui;margin:6px 0 9px}
+  #bar{height:10px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden}#bar i{display:block;height:100%;width:0;background:#37d67a;transition:width .12s}
+  #stars{font-size:20px;min-height:24px;margin-top:4px}
+  #hud{position:fixed;right:10px;top:52px;z-index:5;padding:8px 12px;font:600 14px/1.75 system-ui;min-width:160px}
+  #xs{position:fixed;left:10px;bottom:10px;width:min(36vw,260px);border-radius:12px;z-index:5;background:rgba(13,27,42,.8)}
+  #flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:8;transition:opacity .25s}
+  #kb{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:5;font-size:12px;opacity:.7;text-align:center}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="start">
+  <div style="font-size:56px">🏂</div>
+  <h1>הקורס הראשון שלך</h1>
+  <p>מדריך אישי בקול מלווה אותך משיעור לשיעור. המצלמה רואה את כפות הרגליים, והמדריך מחליט מתי ממשיכים ומתי חוזרים. בסוף הקורס אתם מוכנים ליום הראשון בשלג.</p>
+  <div id="map" class="glass"></div>
+  <p style="font-size:15px">📷 מניחים את הטלפון או הלפטופ על הרצפה, מהצד, כמטר מהרגליים. רק כפות הרגליים בתמונה. עומדים בעמידת סנובורד, רגל אחת קדימה.<br>🔒 הווידאו לא יוצא מהמכשיר. מתרגלים במקום פנוי. זה לא מחליף מדריך בשלג.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button id="begin" class="btn">מתחילים</button><button id="keys" class="btn2">בלי מצלמה (מקלדת)</button><button id="reset" class="btn2">מתחילים מחדש</button></div>
+</div>
+<div id="scene"></div>
+<div id="flash"></div>
+<div id="cam"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
+<div id="seen">לא רואה רגליים</div>
+<div id="kb"></div>
+<div id="hud" class="glass">
+  <div>קדמית: <b id="hF">–</b></div><div>אחורית: <b id="hB">–</b></div><div>מהירות: <b id="hS">0</b> קמ"ש</div>
+</div>
+<canvas id="xs" width="320" height="200"></canvas>
+<div id="coach" class="glass"><div id="cN"></div><div id="cT">מתכוננים…</div><div id="bar"><i></i></div><div id="stars"></div>
+  <div style="margin-top:6px;display:flex;gap:8px;justify-content:center"><button id="again" class="btn2">שוב</button><button id="skip" class="btn2">דלג</button><button id="flip" class="btn2">↔ הפוך כיוון</button></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),D2R=Math.PI/180;
+
+// ================= voice =================
+const H='https://d8j0ntlcm91z4.cloudfront.net/user_3JwsN5BMY5fLQjgFa3aGfvTbRnz/hf_';
+const VO={
+ c_welcome:'20261231_102734_086476b4-c168-4274-b769-cac84b883eb0',c_l1:'20261231_102650_347672ae-0eca-4a0f-9421-f9260e427576',c_l2:'20261231_102734_0bf92daa-ddbf-4f15-bccb-190fe7ee3715',
+ c_l3:'20261231_102734_11cf59b8-9fb5-43f4-b283-3d700296c976',c_l4:'20261231_102651_135d0a6a-1fbf-4741-8ad9-107a9af0d33d',c_l5:'20261231_102651_e79f9a34-2799-4420-81d1-ce72ec97b78e',
+ c_l6:'20261231_102801_3f2ef936-e1cf-4102-9467-f3ec56cf23ee',c_sideslip:'20261231_102651_8cfcc64a-2bf8-4479-a430-87402359bc7d',c_leaf:'20261231_102801_eb07ee60-ee2e-4a8d-b0f6-7b8ef56802ad',
+ c_more:'20261231_102651_758cbc5a-61ee-4d4d-a86b-94da46471da7',c_less:'20261231_102650_c90e6467-7490-465e-b842-5e0480d10367',c_catchheel:'20261231_102801_d2c02039-8054-465d-b152-54775f43b646',
+ c_catchtoe:'20261231_102657_0792dc6c-fa6d-444d-8ba4-ba0315b233eb',c_repeat:'20261231_102657_d3781451-e5f2-47c8-bb72-630644bcdb53',c_back:'20261231_102821_f0f60507-e05a-4b1b-a5e3-6dcb4768a18c',
+ c_next:'20261231_102657_2ad997ff-4bd2-4d82-86c1-e8b346494f2a',c_great:'20261231_102821_d64e9c58-1c17-41dd-b9c2-02c6a8eb218f',c_look:'20261231_102821_4b63dbce-5af5-4c4e-9eb1-b48baf64461e',
+ c_lessondone:'20261231_102849_2c479d98-05bd-4ea3-8661-6ce9030a84e6',c_coursedone:'20261231_102849_9c3d9ab4-24fc-44e1-a23a-131b134254a1',c_stopdone:'20261231_102848_0425a51a-d5be-4b7f-895c-76ac4c1ff96d',
+ c_toeside:'20261231_102913_f9e385cd-35da-40c6-8a85-ccd88004bbf5',
+ stance:'20261223_105149_df32d01b-3e8f-4812-b36a-e4ca81929173',balance:'20261223_105150_6d6eb794-a912-4166-b708-62f1d413e4d8',heel:'20261223_105149_220a4d0d-c290-427a-a2b5-19be5322df77',
+ toe:'20261223_105149_2061a0c3-4772-461c-bc40-393fb6ead443',leaf1:'20261223_105149_84009d11-f21b-4185-97b1-c0e27ff6fe28',good:'20261223_105149_72c702a9-5ba4-478f-b715-8ee279f2c08c',
+ knees:'20261223_105149_6bb552f5-b44b-4054-bd5c-e66e0d49c916',fall:'20261223_105149_2ec45a8a-c587-4add-bdb4-fe6bb0ada921',
+ s2flat:'20261231_094930_9bf64a86-d428-487e-bb68-7a8e0157b332',s2slow:'20261231_094930_917e6ede-4de4-48c3-84c0-04093e0a4780',s2stop:'20261231_094930_5e2b6046-68e6-4c4b-93c3-e3f7929c156f',
+ s2balance:'20261231_094930_eea60b21-8f8b-47f6-96e6-ea9351a2b785'};
+const voEl={};let voNow=null,voBusyUntil=0,lastVo={};
+function say(k,{force=false,gap=0}={}){const now=performance.now();if(!VO[k])return 0;if(gap&&lastVo[k]&&now-lastVo[k]<gap)return 0;if(!force&&now<voBusyUntil)return 0;
+  try{if(voNow)voNow.pause();const a=voEl[k]||(voEl[k]=new Audio(H+VO[k]+'.mp3'));voNow=a;a.currentTime=0;a.play().catch(()=>{});lastVo[k]=now;
+    voBusyUntil=now+((a.duration&&isFinite(a.duration))?a.duration*1000:3500);a.onloadedmetadata=()=>{voBusyUntil=performance.now()+a.duration*1000}}catch(e){}return 1}
+const preload=()=>{for(const k in VO){const a=new Audio(H+VO[k]+'.mp3');a.preload='auto';voEl[k]=a}};
+
+// ================= snow sound (WebAudio) =================
+let AC,slideG,slideF,windG,scrapeG,scrapeF;
+function audioOn(){if(AC)return;AC=new (window.AudioContext||window.webkitAudioContext)();
+  const len=AC.sampleRate*2,buf=AC.createBuffer(1,len,AC.sampleRate),d=buf.getChannelData(0);let last=0;for(let i=0;i<len;i++){const w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=w*.6+last*3}
+  const src=()=>{const s=AC.createBufferSource();s.buffer=buf;s.loop=true;s.start();return s};
+  slideF=AC.createBiquadFilter();slideF.type='bandpass';slideF.frequency.value=900;slideF.Q.value=.7;slideG=AC.createGain();slideG.gain.value=0;src().connect(slideF).connect(slideG).connect(AC.destination);
+  scrapeF=AC.createBiquadFilter();scrapeF.type='bandpass';scrapeF.frequency.value=2600;scrapeF.Q.value=1.4;scrapeG=AC.createGain();scrapeG.gain.value=0;src().connect(scrapeF).connect(scrapeG).connect(AC.destination);
+  const wf=AC.createBiquadFilter();wf.type='lowpass';wf.frequency.value=380;windG=AC.createGain();windG.gain.value=0;src().connect(wf).connect(windG).connect(AC.destination)}
+function snowSound(speed,scrape){if(!AC)return;const t=AC.currentTime;slideG.gain.setTargetAtTime(clamp(speed*.05,0,.22),t,.08);slideF.frequency.setTargetAtTime(500+speed*220,t,.1);
+  scrapeG.gain.setTargetAtTime(clamp(scrape*.18,0,.3),t,.05);scrapeF.frequency.setTargetAtTime(1800+scrape*1600,t,.05);windG.gain.setTargetAtTime(clamp((speed-1.5)*.04,0,.2),t,.2)}
+function thump(){if(!AC)return;const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.setValueAtTime(140,AC.currentTime);o.frequency.exponentialRampToValueAtTime(40,AC.currentTime+.35);g.gain.setValueAtTime(.6,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.45);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.5);try{navigator.vibrate&&navigator.vibrate([80,40,160])}catch(e){}}
+
+// ================= input: feet from the camera, or keyboard =================
+let flip=1;try{flip=+localStorage.getItem('kol-flip')||1}catch(e){}
+const FT={F:{raw:null,base:null,s:[],e:0},B:{raw:null,base:null,s:[],e:0}};
+const IN={mode:'none',seen:0,conf:0,eF:0,eB:0,e:0};
+function upFoot(o,raw){if(raw==null)return;o.raw=o.raw==null?raw:o.raw*.6+raw*.4;
+  if(o.base==null){o.s.push(o.raw);if(o.s.length>=15){const q=[...o.s].sort((a,b)=>a-b);o.base=q[q.length>>1]}return}
+  let e=(o.raw-o.base)*flip;if(Math.abs(e)<3.5)o.base+=(o.raw-o.base)*.003;o.e=clamp(e,-40,40)}
+const resetFeet=()=>{for(const k in FT)Object.assign(FT[k],{raw:null,base:null,s:[],e:0})};
+$('flip').onclick=()=>{flip=-flip;try{localStorage.setItem('kol-flip',flip)}catch(e){};resetFeet()};
+let shinMax=0;
+function feetFromPose(L,Wd,Ht){const vis=i=>(L[i].visibility??1),ok=i=>vis(i)>.3;
+  const foot=(k,a,h,t)=>{if(!ok(h)||!ok(t)||!ok(a))return null;const shin=ok(k)?Math.hypot((L[k].x-L[a].x)*Wd,(L[k].y-L[a].y)*Ht):0;if(shin>shinMax)shinMax=shin;const ref=Math.max(shin,shinMax*.9,40);
+    return {v:((L[t].y-L[h].y)*Ht)/ref*160,y:L[a].y*Ht}};
+  const l=foot(25,27,29,31),r=foot(26,28,30,32);IN.conf=[27,28,29,30,31,32].reduce((s,i)=>s+vis(i),0)/6;
+  if(!l&&!r)return false;let F=l,B=r;if(l&&r&&r.y>l.y+8){F=r;B=l}upFoot(FT.F,F?F.v:null);upFoot(FT.B,B?B.v:null);return true}
+async function cameraOn(){
+  const v=$('v');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});await v.play();
+  const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+  const fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const lm=await V.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.3,minPosePresenceConfidence:.3,minTrackingConfidence:.3});
+  const cv=$('c'),cx=cv.getContext('2d');let lastT=-1;IN.mode='cam';
+  (function loop(){requestAnimationFrame(loop);if(v.readyState<2||v.currentTime===lastT)return;lastT=v.currentTime;
+    const r=lm.detectForVideo(v,performance.now()),L=r.landmarks&&r.landmarks[0];cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);
+    if(!L){IN.conf=0;return}
+    if(feetFromPose(L,cv.width,cv.height))IN.seen=performance.now();
+    cx.lineWidth=6;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
+    [[25,27],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]].forEach(([a,b])=>{if((L[a].visibility??1)<.2||(L[b].visibility??1)<.2)return;cx.beginPath();cx.moveTo(L[a].x*cv.width,L[a].y*cv.height);cx.lineTo(L[b].x*cv.width,L[b].y*cv.height);cx.stroke()});
+    [29,30,31,32].forEach(i=>{if((L[i].visibility??1)<.2)return;cx.beginPath();cx.arc(L[i].x*cv.width,L[i].y*cv.height,9,0,7);cx.fill()})})()}
+// keyboard: ↑ toes, ↓ heels (hold Shift for more), A = release the front foot, D = release the back foot
+const K={};addEventListener('keydown',e=>{K[e.code]=1});addEventListener('keyup',e=>{K[e.code]=0});
+function keyInput(dt){let t=((K.ArrowUp?1:0)-(K.ArrowDown?1:0))*(K.ShiftLeft||K.ShiftRight?22:13)+((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*6;
+  const f=t*(K.KeyA?.35:1),b=t*(K.KeyD?.35:1);FT.F.e+=(f-FT.F.e)*Math.min(1,6*dt);FT.B.e+=(b-FT.B.e)*Math.min(1,6*dt);FT.F.base=FT.B.base=0;IN.seen=performance.now();IN.conf=1}
+function readInput(dt){if(IN.mode==='keys')keyInput(dt);const ok=performance.now()-IN.seen<500&&FT.F.base!=null&&FT.B.base!=null;
+  IN.ok=ok;IN.eF=ok?FT.F.e:0;IN.eB=ok?FT.B.e:0;IN.e=(IN.eF+IN.eB)/2;return ok}
+
+// ================= scene: you on a slope, first-person =================
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(2,devicePixelRatio));R.setSize(innerWidth,innerHeight);R.shadowMap.enabled=true;$('scene').appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0xcfe3f5);S.fog=new THREE.Fog(0xcfe3f5,25,110);
+const C=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.05,300);
+S.add(new THREE.HemisphereLight(0xffffff,0xa8c0d8,1.15));const sun=new THREE.DirectionalLight(0xfff6e8,1.8);sun.position.set(20,40,-10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15});S.add(sun,sun.target);
+addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()});
+// snow texture
+const sc=document.createElement('canvas');sc.width=sc.height=512;{const g=sc.getContext('2d');g.fillStyle='#f6faff';g.fillRect(0,0,512,512);for(let i=0;i<3500;i++){g.fillStyle=`rgba(140,165,195,${Math.random()*.25})`;g.fillRect(Math.random()*512,Math.random()*512,1+Math.random()*2,1+Math.random()*2)}for(let i=0;i<10;i++){g.strokeStyle='rgba(160,185,210,.3)';g.lineWidth=3;g.beginPath();const x=Math.random()*512;g.moveTo(x,0);g.bezierCurveTo(x+60,170,x-60,340,x+20,512);g.stroke()}}
+const snowTex=new THREE.CanvasTexture(sc);snowTex.wrapS=snowTex.wrapT=THREE.RepeatWrapping;snowTex.repeat.set(30,60);snowTex.anisotropy=8;
+let slopeDeg=0;const ground=new THREE.Mesh(new THREE.PlaneGeometry(120,600),new THREE.MeshStandardMaterial({map:snowTex,roughness:.95}));ground.receiveShadow=true;S.add(ground);
+const yAt=z=>-z*Math.tan(slopeDeg*D2R);
+function placeGround(){ground.rotation.set(-Math.PI/2+slopeDeg*D2R,0,0);ground.position.set(0,yAt(200)*0+(-200*Math.tan(slopeDeg*D2R))*0,0);
+  // a plane through the origin tilted by the slope: y = -z*tan
+  ground.position.set(0,0,0)}
+const trees=[],tG=new THREE.ConeGeometry(1,3.4,9),tT=new THREE.CylinderGeometry(.18,.22,.8),tM=new THREE.MeshStandardMaterial({color:0x2f5d3a,roughness:.9}),trM=new THREE.MeshStandardMaterial({color:0x5b3a29}),pM=new THREE.MeshStandardMaterial({color:0xe11d48});
+for(let i=0;i<70;i++){const g=new THREE.Group(),poleI=i%7===0;if(poleI){const p=new THREE.Mesh(new THREE.CylinderGeometry(.04,.04,1.6),pM);p.position.y=.8;g.add(p)}else{const c=new THREE.Mesh(tG,tM);c.position.y=2.4;c.scale.setScalar(.7+Math.random()*.7);c.castShadow=true;const t=new THREE.Mesh(tT,trM);t.position.y=.4;g.add(c,t)}
+  const side=i%2?1:-1;g.userData={x:side*(poleI?7+Math.random()*3:9+Math.random()*30),dz:Math.random()*160-40};trees.push(g);S.add(g)}
+// board + legs
+const boardG=new THREE.Group();S.add(boardG);
+const sh=new THREE.Shape(),BL=1.5,BW=.27;sh.moveTo(-BL/2+.13,-BW/2);sh.lineTo(BL/2-.13,-BW/2);sh.quadraticCurveTo(BL/2+.02,-BW/2,BL/2+.02,0);sh.quadraticCurveTo(BL/2+.02,BW/2,BL/2-.13,BW/2);sh.lineTo(-BL/2+.13,BW/2);sh.quadraticCurveTo(-BL/2-.02,BW/2,-BL/2-.02,0);sh.quadraticCurveTo(-BL/2-.02,-BW/2,-BL/2+.13,-BW/2);
+const bGeo=new THREE.ExtrudeGeometry(sh,{depth:.022,bevelEnabled:true,bevelThickness:.005,bevelSize:.005,bevelSegments:2});bGeo.rotateX(-Math.PI/2);
+const roll=new THREE.Group();boardG.add(roll);const board=new THREE.Mesh(bGeo,new THREE.MeshStandardMaterial({color:0x1d3557,roughness:.45,metalness:.15}));board.castShadow=true;roll.add(board);
+const eM=c=>new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:0});const toeE=new THREE.Mesh(new THREE.BoxGeometry(1.25,.03,.02),eM(0x37d67a)),heelE=new THREE.Mesh(new THREE.BoxGeometry(1.25,.03,.02),eM(0xff8a3d));toeE.position.set(0,.012,BW/2);heelE.position.set(0,.012,-BW/2);roll.add(toeE,heelE);
+const pants=new THREE.MeshStandardMaterial({color:0x223047,roughness:.85}),boot=new THREE.MeshStandardMaterial({color:0x111827,roughness:.6});
+const legs=[-.26,.26].map(x=>{const b=new THREE.Mesh(new THREE.BoxGeometry(.13,.12,.3),boot);b.position.set(x,.08,0);b.rotation.y=x<0?.25:-.12;roll.add(b);
+  const shin=new THREE.Mesh(new THREE.CapsuleGeometry(.065,.36,4,10),pants);roll.add(shin);const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.075,.36,4,10),pants);roll.add(thigh);return {x,shin,thigh}});
+function poseLegs(edge){const lean=-edge*.9*D2R*.6;legs.forEach(l=>{const knee=new THREE.Vector3(l.x*.95,.5,.12+Math.sin(-lean)*.15),ank=new THREE.Vector3(l.x,.14,0),hip=new THREE.Vector3(l.x*.8,.92,Math.sin(-lean)*.25);
+  const put=(m,a,b)=>{m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize())};put(l.shin,ank,knee);put(l.thigh,knee,hip)})}
+// spray
+const SPN=260,spG=new THREE.BufferGeometry(),spP=new Float32Array(SPN*3).fill(-999),spV=Array.from({length:SPN},()=>({v:new THREE.Vector3(),t:0}));spG.setAttribute('position',new THREE.BufferAttribute(spP,3));
+const spray=new THREE.Points(spG,new THREE.PointsMaterial({color:0xffffff,size:.05,transparent:true,opacity:.95,depthWrite:false}));S.add(spray);
+
+// ================= snow physics =================
+// world: downhill = +z. Board yaw psi (0 = across the slope, nose to +x). side: 'heel' = facing downhill, 'toe' = facing uphill, 'glide' = nose pointing downhill.
+const W={x:0,z:0,vx:0,vz:0,psi:0,side:'heel',fallT:0,flatT:0,catches:0,moved:0,stopT:0,frozen:true};
+function setWorld(cfg){Object.assign(W,{x:0,z:W.z,vx:0,vz:0,fallT:0,flatT:0,moved:0,stopT:0,frozen:!!cfg.frozen,side:cfg.side||'heel'});slopeDeg=cfg.slope||0;placeGround();W.psi=W.side==='glide'?-Math.PI/2:0}
+function physics(dt){
+  const e=IN.e,up=W.side==='toe'?e:-e; // angle of the uphill edge (+ = the right edge is in the snow)
+  const g=9.81*Math.sin(slopeDeg*D2R);
+  if(W.fallT>0){W.fallT-=dt;W.vx*=1-Math.min(1,5*dt);W.vz*=1-Math.min(1,5*dt);W.x+=W.vx*dt;W.z+=W.vz*dt;return {speed:Math.hypot(W.vx,W.vz),scrape:0}}
+  if(W.frozen){W.vx=W.vz=0;return {speed:0,scrape:0}}
+  let scrape=0;
+  if(W.side==='glide'){ // nose downhill: flat glides, heel edge scrapes and brakes, toe edge at speed catches
+    let v=W.vz;if(Math.abs(e)<7)v+=g*.55*dt;
+    if(e<-6){const br=(1+(-e-6)/8)*1.6;v-=br*dt;scrape=clamp((-e-6)/18,0,1)*clamp(v,0,1)}
+    if(e>11&&v>1.6)return catchEdge('toe');
+    v=clamp(v-.04*dt,0,4.5);W.vz=v;W.z+=v*dt;W.moved+=v*dt;W.psi=-Math.PI/2+clamp(-e,-10,10)*D2R*.3;
+  }else{
+    // side slip: the uphill edge controls how fast you slip down the fall line
+    const grip=clamp((up-3)/9,0,1),maxSlip=2.8*Math.min(1,slopeDeg/12);
+    let target=(1-grip)*maxSlip;if(up<3&&up>-3)target=maxSlip*1.35;
+    W.vz+=(target-W.vz)*Math.min(1,(target>W.vz?1.3:3.2)*dt);if(W.vz<0)W.vz=0;
+    if(up>3&&W.vz>.05)scrape=clamp(grip+.3,0,1)*clamp(W.vz/1.5,.2,1);
+    // downhill edge digs in while slipping = catch
+    if(up<-4&&W.vz>.35)return catchEdge(W.side==='toe'?'heel':'toe');
+    if(Math.abs(up)<3&&W.vz>1.8&&!W.soft){W.flatT+=dt;if(W.flatT>.8)return catchEdge(W.side==='toe'?'heel':'toe')}else W.flatT=0;
+    // falling leaf: the foot with less edge leads; the board travels toward that end
+    const upF=W.side==='toe'?IN.eF:-IN.eF,upB=W.side==='toe'?IN.eB:-IN.eB,diff=clamp((upB-upF)/10,-1.2,1.2);
+    const tx=diff*2.2*Math.min(1,slopeDeg/12)*(W.side==='toe'?-1:1);W.vx+=(tx-W.vx)*Math.min(1,1.6*dt);
+    W.psi=clamp(diff,-1,1)*14*D2R*(W.side==='toe'?-1:1);
+    W.x+=W.vx*dt;W.z+=W.vz*dt;W.moved+=Math.hypot(W.vx,W.vz)*dt;
+  }
+  const sp=Math.hypot(W.vx,W.vz);W.stopT=sp<.12?W.stopT+dt:0;return {speed:sp,scrape}}
+let onCatch=null;
+function catchEdge(which){W.fallT=2.6;W.catches++;thump();$('flash').style.opacity=.7;setTimeout(()=>$('flash').style.opacity=0,180);if(onCatch)onCatch(which);return {speed:0,scrape:0}}
+
+// ================= coach: watches, decides next / repeat / step back =================
+const LESSONS=[
+ {id:1,name:'עמידה וקצוות',intro:'c_l1',world:{slope:0,frozen:true,side:'heel'},drills:[
+   {t:'איזו רגל קדימה? דמיינו שמישהו דוחף אתכם מאחור',vo:'stance',type:'wait',need:8},
+   {t:'עמידה שטוחה, ברכיים כפופות. מחזיקים 5 שניות',vo:'balance',type:'hold',need:5,ok:e=>Math.abs(e)<6},
+   {t:'קצה עקבים: הבהונות קצת למעלה. מחזיקים',vo:'heel',type:'hold',need:4,ok:e=>e<-8},
+   {t:'קצה בהונות: העקבים קצת למעלה. מחזיקים',vo:'toe',type:'hold',need:4,ok:e=>e>8},
+   {t:'לאט לאט: עקבים, בהונות, עקבים… ארבע פעמים',vo:'leaf1',type:'switch',need:4}]},
+ {id:2,name:'גלישה ראשונה ובלימה',intro:'c_l2',world:{slope:6,side:'glide'},drills:[
+   {t:'לוח שטוח, נותנים לו להחליק. 6 שניות',vo:'s2flat',type:'glide',need:6},
+   {t:'מאטים: עולים קצת על העקבים',vo:'s2slow',type:'slow',need:1},
+   {t:'עוצרים לגמרי, על העקבים',vo:'s2stop',type:'stop',need:1.5,done:'c_stopdone'}]},
+ {id:3,name:'החלקה צידית על העקבים',intro:'c_l3',world:{slope:12,side:'heel'},drills:[
+   {t:'עומדים על קצה העקבים. הלוח לא זז',vo:'heel',type:'still',need:3},
+   {t:'משחררים קצת את הקצה ומחליקים למטה, לאט. 8 מטר',vo:'c_sideslip',type:'slip',need:8},
+   {t:'עוצרים: יותר עקבים, עד שהלוח נעצר',vo:'s2stop',type:'stop',need:1.5,done:'c_stopdone'}]},
+ {id:4,name:'החלקה צידית על הבהונות',intro:'c_l4',world:{slope:12,side:'toe'},drills:[
+   {t:'הפנים להר: עומדים על הבהונות. הלוח לא זז',vo:'c_toeside',type:'still',need:3},
+   {t:'משחררים קצת ומחליקים למטה, לאט. 8 מטר',vo:'c_sideslip',type:'slip',need:8},
+   {t:'עוצרים: יותר בהונות, ברכיים קדימה',vo:'toe',type:'stop',need:1.5,done:'c_stopdone'}]},
+ {id:5,name:'עלה נושר על העקבים',intro:'c_l5',world:{slope:12,side:'heel'},drills:[
+   {t:'משחררים את הרגל הקדמית: נעים לכיוון האף. 5 מטר',vo:'c_leaf',type:'leaf',dir:1,need:5},
+   {t:'עכשיו משחררים את האחורית: חוזרים 5 מטר',vo:null,type:'leaf',dir:-1,need:5},
+   {t:'עוד פעם הלוך ושוב, חלק ורגוע',vo:'c_look',type:'leaf2',need:2}]},
+ {id:6,name:'עלה נושר על הבהונות',intro:'c_l6',world:{slope:12,side:'toe'},drills:[
+   {t:'הפנים להר. משחררים את הקדמית: נעים לכיוון האף',vo:'c_leaf',type:'leaf',dir:1,need:5},
+   {t:'משחררים את האחורית: חוזרים',vo:null,type:'leaf',dir:-1,need:5},
+   {t:'עוד פעם הלוך ושוב, חלק ורגוע',vo:'c_look',type:'leaf2',need:2}]}];
+let PROG={};try{PROG=JSON.parse(localStorage.getItem('kol-course2')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('kol-course2',JSON.stringify(PROG))}catch(e){}};
+function drawMap(){const nxt=LESSONS.find(l=>!(PROG[l.id]&&PROG[l.id].done));
+  $('map').innerHTML='<b>הקורס: 6 שיעורים ליום הראשון בשלג</b>'+LESSONS.map(l=>{const p=PROG[l.id];return `<div style="opacity:${p&&p.done||l===nxt?1:.55}">${p&&p.done?'✅ '+'⭐'.repeat(p.stars):l===nxt?'▶':'🔒'} שיעור ${l.id} · ${l.name}${p&&p.weak&&p.weak.length?' <span style="color:#fbbf24;font-size:13px">· יש מה לחזק</span>':''}</div>`}).join('')}
+drawMap();
+$('reset').onclick=()=>{PROG={};save();drawMap()};
+
+const CO={L:null,li:0,di:-1,state:'idle',el:0,prog:0,tries:0,backs:0,err:0,wob:[],hintT:0,sw:{n:0,side:0},leaf:{x0:0,n:0,phase:0},slow0:0,stars:[],weak:[],pause:0};
+function show(t,n){if(t!=null)$('cT').textContent=t;if(n!=null)$('cN').textContent=n}
+function bar(p){$('bar').firstChild.style.width=clamp(p*100,0,100)+'%'}
+function startLesson(i){const L=LESSONS[i];CO.L=L;CO.li=i;CO.di=-1;CO.stars=[];CO.weak=[];CO.backs=0;setWorld(L.world);W.z=0;
+  show(`שיעור ${L.id}: ${L.name}`,`שיעור ${L.id} מתוך ${LESSONS.length}`);bar(0);$('stars').textContent='';say(L.intro,{force:true});CO.state='intro';CO.pause=5.5}
+function startDrill(i,why,over){const d=over||CO.L.drills[i];CO.cur=d;CO.remed=!!over;CO.di=i;CO.catchN=0;Object.assign(CO,{el:0,prog:0,err:0,wob:[],hintT:0,sw:{n:0,side:0},leaf:{x0:W.x,n:0,phase:0,dir:0,acc:0}});
+  if(!why)CO.tries=0;W.catches=0;W.moved=0;W.stopT=0;
+  if(d.type==='hold'||d.type==='switch'||d.type==='wait')W.frozen=true;else W.frozen=false;
+  W.soft=d.type==='still';if(d.type==='still'){W.frozen=false;W.vz=0}
+  if(d.type==='slow'||d.type==='stop'){if(W.side==='glide'){if(W.vz<1.6)W.vz=2.2}else if(W.vz<.8)W.vz=1.2}
+  $('stars').textContent='';show(d.t,`שיעור ${CO.L.id} · תרגיל ${i+1} מתוך ${CO.L.drills.length}${CO.tries?' · ניסיון '+(CO.tries+1):''}`);bar(0);if(d.vo)say(d.vo,{force:true});CO.state='drill'}
+function stars(d){const k=CO.el/Math.max(1,d.need);let s=k<2.5?3:k<5?2:1;s-=Math.min(2,CO.err);const m=CO.wob.length?CO.wob.reduce((a,x)=>a+x,0)/CO.wob.length:0,sd=CO.wob.length?Math.sqrt(CO.wob.reduce((a,x)=>a+(x-m)**2,0)/CO.wob.length):0;if(sd>13&&d.type!=='switch'&&d.type!=='leaf2')s--;return clamp(s,1,3)}
+function endDrill(){const d=CO.cur;if(CO.remed){say('c_next',{force:true});show('הבסיס חזק. חוזרים לתרגיל');CO.state='between';CO.pause=2.5;CO.after=()=>startDrill(CO.di,'repeat');return}const st=d.type==='wait'?3:stars(d);
+  // decision: good enough -> next; weak -> repeat (twice), then one step back, then move on and mark it for review
+  if(st===1&&d.type!=='wait'&&CO.tries<2){CO.tries++;say('c_repeat',{force:true});show('בואו ננסה שוב, הפעם לאט יותר');CO.state='between';CO.pause=3;CO.after=()=>startDrill(CO.di,'repeat');return}
+  if(st===1&&d.type!=='wait'&&CO.di>0&&CO.backs<1){CO.backs++;say('c_back',{force:true});show('חוזרים צעד אחד אחורה, לחזק את הבסיס');CO.state='between';CO.pause=4;CO.after=()=>startDrill(CO.di-1);return}
+  CO.stars.push(st);if(st===1)CO.weak.push(d.t);$('stars').textContent='⭐'.repeat(st);
+  if(d.done)say(d.done,{force:true});else say(st===3?'c_great':'c_next',{force:true});show(st===3?'מושלם!':st===2?'יפה מאוד!':'עברנו. נחזק את זה בהמשך');
+  CO.state='between';CO.pause=d.done?3.4:2.4;CO.after=()=>{if(CO.di+1<CO.L.drills.length)startDrill(CO.di+1);else endLesson()}}
+function endLesson(){const L=CO.L,avg=Math.round(CO.stars.reduce((a,x)=>a+x,0)/Math.max(1,CO.stars.length));PROG[L.id]={done:true,stars:clamp(avg,1,3),weak:CO.weak};save();drawMap();
+  const last=CO.li+1>=LESSONS.length;say(last?'c_coursedone':'c_lessondone',{force:true});show(last?'סיימתם את הקורס! אתם מוכנים ליום הראשון בשלג 🏔️':`סיימתם את שיעור ${L.id}! ${'⭐'.repeat(clamp(avg,1,3))}`);bar(1);
+  CO.state='between';CO.pause=last?9999:6;CO.after=()=>startLesson(CO.li+1)}
+onCatch=which=>{CO.err++;if(CO.state==='drill'){CO.catchN=(CO.catchN||0)+1;
+  if(CO.catchN>=3&&!CO.remed&&W.side!=='glide'){const toe=W.side==='toe';setTimeout(()=>{if(CO.state!=='drill')return;say('c_back',{force:true});show('נעצור רגע ונחזק את הבסיס: עמידה על הקצה העליון');CO.state='between';CO.pause=4;
+    CO.after=()=>startDrill(CO.di,'repeat',{t:toe?'הפנים להר, על הבהונות. הלוח לא זז':'הגב להר, על העקבים. הלוח לא זז',vo:toe?'c_toeside':'heel',type:'still',need:3})},2700);return}
+  if(CO.catchN>=3&&W.side==='glide'){setTimeout(()=>{if(CO.state!=='drill')return;say('c_repeat',{force:true});show('בואו ננסה שוב, לוח שטוח ורגוע');CO.state='between';CO.pause=3;CO.after=()=>startDrill(CO.di,'repeat')},2700);return}
+  say(which==='toe'?'c_catchheel':'c_catchtoe',{force:true,gap:0});show(which==='toe'?'נתפס הקצה התחתון! הגב להר = נשארים על העקבים':'נתפס הקצה התחתון! הפנים להר = נשארים על הבהונות');
+  setTimeout(()=>{if(CO.state==='drill')show(CO.cur.t)},3200)}};
+$('skip').onclick=()=>{if(CO.state==='drill'){if(CO.remed){startDrill(CO.di,'repeat');return}CO.stars.push(1);CO.weak.push(CO.cur.t);if(CO.di+1<CO.L.drills.length)startDrill(CO.di+1);else endLesson()}else if(CO.state==='between'||CO.state==='intro'){CO.pause=0}};
+$('again').onclick=()=>{if(CO.L){if(CO.di>=0)startDrill(CO.di,'again');else startLesson(CO.li)}};
+function coachTick(dt,ph){
+  if(CO.state==='intro'||CO.state==='between'){if(W.fallT<=0)W.frozen=true;CO.pause-=dt;if(CO.pause<=0){if(CO.state==='intro'){startDrill(0)}else if(CO.after){const f=CO.after;CO.after=null;f()}}return}
+  if(CO.state!=='drill')return;const d=CO.cur,e=IN.e,up=W.side==='toe'?e:-e;
+  if(!IN.ok){show('לא רואה את כפות הרגליים',null);return}else if($('cT').textContent==='לא רואה את כפות הרגליים')show(d.t);
+  if(W.fallT>0)return;CO.el+=dt;CO.wob.push(e);if(CO.wob.length>150)CO.wob.shift();CO.hintT-=dt;
+  const hint=(k,txt)=>{if(CO.hintT>0)return;CO.hintT=9;say(k,{gap:7000});if(txt){show(txt);setTimeout(()=>{if(CO.state==='drill'&&CO.cur===d)show(d.t)},3500)}};
+  switch(d.type){
+   case 'wait':CO.prog+=dt;break;
+   case 'hold':if(d.ok(e))CO.prog+=dt;else{CO.prog=Math.max(0,CO.prog-dt*.6);if(CO.el>12)hint(d.vo==='balance'?'s2balance':d.vo,null)}break;
+   case 'switch':{const s=e<-8?-1:e>8?1:0;if(s&&s!==CO.sw.side){if(Math.abs(S2.rate)>200){CO.err+=.25;hint('leaf1','לאט יותר במעבר')}else if(CO.sw.side!==0)CO.prog++;CO.sw.side=s}break}
+   case 'glide':if(ph.speed>.6&&Math.abs(e)<7)CO.prog+=dt;if(e<-8&&ph.speed<.4)hint('c_less','משחררים את העקבים, לוח שטוח');if(CO.el>4&&ph.speed>.5&&e>6)hint('c_catchheel',null);break;
+   case 'slow':if(!CO.slow0)CO.slow0=ph.speed;if(ph.speed<1.1&&e<-6){CO.prog=1}if(CO.el>8&&e>-6)hint('s2slow',null);break;
+   case 'stop':if(W.stopT>=d.need)CO.prog=d.need;else CO.prog=W.stopT;if(CO.el>8&&W.stopT===0)hint(W.side==='toe'?'toe':'c_more','יותר קצה, עד שהלוח נעצר');break;
+   case 'still':if(up>11&&ph.speed<.15)CO.prog+=dt;else{CO.prog=Math.max(0,CO.prog-dt*.5);if(CO.el>6&&ph.speed>.2)hint('c_more','עוד קצה, הלוח זז')}break;
+   case 'slip':CO.prog=W.moved;if(ph.speed>2.2)hint('c_more','מהר מדי, עוד קצת קצה');else if(ph.speed<.15&&CO.el>5)hint('c_less','משחררים קצת, תנו לו לזוז');break;
+   case 'leaf':{const sd=W.side==='toe'?-1:1,dx=(W.x-CO.leaf.x0)*d.dir*sd;CO.prog=clamp(dx,0,d.need);if(CO.el>8&&dx<.5)hint('c_leaf',d.dir>0?'משחררים את הקדמית, האחורית נשארת על הקצה':'משחררים את האחורית, הקדמית נשארת על הקצה');if(ph.speed>2.4)hint('c_more',null);break}
+   case 'leaf2':{const lf=CO.leaf;const dsg=Math.abs(W.vx)>.3?Math.sign(W.vx):0;if(dsg){if(lf.dir&&dsg!==lf.dir){if(lf.acc>2.5)CO.prog++;lf.acc=0}lf.dir=dsg;lf.acc+=Math.abs(W.vx)*dt}if(CO.el>10&&CO.prog===0&&lf.acc<1)hint('c_leaf',null);break}
+  }
+  bar(CO.prog/d.need);if(CO.prog>=d.need)endDrill()}
+
+// ================= snow cross-section =================
+const xs=$('xs'),xg=xs.getContext('2d');
+function drawXS(e,sp){const w=320,h=200;xg.clearRect(0,0,w,h);xg.fillStyle='#fff';xg.textAlign='center';xg.font='700 14px system-ui';xg.fillText('מה קורה בשלג',w/2,18);
+  const toeDown=W.side!=='toe';xg.save();xg.translate(w/2,112);xg.rotate(slopeDeg*D2R*(toeDown?1:-1)*1.4);xg.fillStyle='#e8f1fb';xg.fillRect(-220,0,440,110);
+  const a=-e*D2R*(toeDown?1:-1);xg.save();xg.rotate(a);xg.fillStyle='#1d3557';xg.fillRect(-60,-9,120,9);xg.fillStyle=toeDown?'#37d67a':'#ff8a3d';xg.fillRect(54,-11,7,13);xg.fillStyle=toeDown?'#ff8a3d':'#37d67a';xg.fillRect(-61,-11,7,13);xg.restore();xg.restore();
+  const up=W.side==='toe'?e:-e;let t1,t2,c;
+  if(W.side==='glide'){if(Math.abs(e)<6){t1='לוח שטוח: גולשים';t2='המהירות עולה בעדינות';c='#93c5fd'}else if(e<0){t1='עקבים: הקצה גורד ובולם';t2='כמה שיותר קצה, יותר בלימה';c='#ff8a3d'}else{t1='בהונות במהירות!';t2='זה בדיוק מה שתופס את הקצה';c='#f87171'}}
+  else if(up>14){t1='הקצה העליון ננעץ חזק';t2='הלוח עומד במקום';c='#37d67a'}else if(up>3){t1='הקצה העליון מחזיק חלקית';t2='מחליקים למטה, בשליטה';c='#facc15'}else if(up>-3){t1='לוח שטוח על מדרון';t2='מחליקים מהר. עוד רגע הקצה התחתון נתפס';c='#93c5fd'}else{t1='הקצה התחתון בשלג!';t2='זו הנפילה הקלאסית';c='#f87171'}
+  xg.fillStyle=c;xg.font='800 16px system-ui';xg.fillText(t1,w/2,170);xg.fillStyle='#fff';xg.font='500 13px system-ui';xg.fillText(t2,w/2,190)}
+
+// ================= frame =================
+const S2={rate:0,prev:0};
+let last=performance.now();
+function frame(){requestAnimationFrame(frame);const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+  const ok=readInput(dt);S2.rate=S2.rate*.7+((IN.e-S2.prev)/Math.max(dt,1e-3))*.3;S2.prev=IN.e;
+  const ph=physics(dt);snowSound(ph.speed,ph.scrape);coachTick(dt,ph);
+  // place board on the slope
+  const y=yAt(W.z);boardG.position.set(W.x,y+.02,W.z);boardG.rotation.set(slopeDeg*D2R,0,0,'XYZ');
+  const facing=W.side==='toe'?Math.PI:0;boardG.rotateY(facing-W.psi);
+  const vis=W.fallT>0?(W.side==='toe'?-1:1)*1.1:IN.e*D2R;roll.rotation.x=vis;roll.position.y=Math.abs(Math.sin(vis))*BW/2;poseLegs(W.fallT>0?0:IN.e);
+  toeE.material.emissiveIntensity=IN.e>5?Math.min(1.3,IN.e/14):0;heelE.material.emissiveIntensity=IN.e<-5?Math.min(1.3,-IN.e/14):0;
+  // camera: behind your head, looking where you face (downhill on the heel side, uphill on the toe side)
+  const look=W.side==='toe'?-1:1,bob=ph.speed>.2?Math.sin(now/90)*.012*ph.speed:0;
+  const cz=W.z-look*2.3,camPos=new THREE.Vector3(W.x+.35,yAt(cz)+2.15+bob,cz);if(W.fallT>0){camPos.y-=.9*Math.min(1,(2.6-W.fallT)*3);camPos.x+=Math.sin(now/40)*.04}
+  C.position.lerp(camPos,Math.min(1,10*dt));const tgtZ=W.z+look*3.2;C.lookAt(W.x,yAt(tgtZ)-.35,tgtZ);C.rotateZ(-IN.e*D2R*.12*look);
+  sun.position.set(W.x+20,y+40,W.z-10);sun.target.position.set(W.x,y,W.z);
+  for(const t of trees){let z=t.userData.dz+Math.floor((W.z-t.userData.dz+60)/160)*160;t.position.set(t.userData.x+Math.round(W.x/60)*0,yAt(z),z)}
+  ground.position.set(W.x,0,0);snowTex.offset.set(W.x/4,0);
+  // spray from the working edge
+  const p=spG.attributes.position.array,inten=ph.scrape*1.2+(W.fallT>2.3?3:0);
+  for(let i=0;i<SPN;i++){const s=spV[i];if(s.t>0){s.t-=dt;s.v.y-=5*dt;p[i*3]+=s.v.x*dt;p[i*3+1]+=s.v.y*dt;p[i*3+2]+=s.v.z*dt}
+    else if(inten>.05&&Math.random()<dt*inten*30){const side=W.side==='toe'?-1:1,ex=(Math.random()-.5)*1.3;const wp=new THREE.Vector3(ex,.03,side*.16).applyMatrix4(boardG.matrixWorld);p[i*3]=wp.x;p[i*3+1]=wp.y;p[i*3+2]=wp.z;s.v.set((Math.random()-.5)*.8,1+Math.random()*1.6,side*(.8+Math.random()*1.6));s.t=.9}
+    else p[i*3+1]=-999}
+  spG.attributes.position.needsUpdate=true;
+  // HUD
+  const chip=$('seen');if(ok){chip.textContent=IN.mode==='keys'?'מקלדת ✓':'רואה אותך ✓ '+Math.round(IN.conf*100)+'%';chip.style.background='#16a34a'}else if(IN.seen){chip.textContent='קולט… עומדים רגע ישר';chip.style.background='#d97706'}else{chip.textContent='לא רואה רגליים';chip.style.background='#b91c1c'}
+  const f=x=>x>5?'בהונות '+Math.round(x)+'°':x<-5?'עקבים '+Math.round(-x)+'°':'שטוח';$('hF').textContent=ok?f(IN.eF):'–';$('hB').textContent=ok?f(IN.eB):'–';$('hS').textContent=Math.round(ph.speed*3.6);
+  drawXS(IN.e,ph.speed);R.render(S,C)}
+setWorld({slope:0,frozen:true,side:'heel'});frame();
+
+// ================= start =================
+function go(mode){$('start').style.display='none';audioOn();preload();
+  if(mode==='keys'){IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · ← → קצה עדין · Shift = יותר · A משחרר קדמית · D משחרר אחורית'}
+  else cameraOn().catch(e=>{console.log(e);show('אין גישה למצלמה. אפשר להמשיך עם המקלדת','');IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · A/D משחררים רגל'});
+  say('c_welcome',{force:true});const first=LESSONS.findIndex(l=>!(PROG[l.id]&&PROG[l.id].done));
+  CO.state='between';CO.pause=10;CO.after=()=>startLesson(first<0?0:first);show('ברוכים הבאים! המדריך כאן איתכם','')}
+$('begin').onclick=()=>go('cam');$('keys').onclick=()=>go('keys');
+</script>
+</body>
+</html>
