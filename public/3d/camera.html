@@ -22,7 +22,7 @@
 <body>
 <div id="start">
   <div style="font-size:64px">🏂</div>
-  <p>עומדים בעמידת סנובורד, כל הגוף בתמונה. נוטים לבהונות או לעקבים, והקרש על המסך זז איתכם.</p>
+  <p>מניחים את המצלמה על הרצפה, מהצד, כ־1 מטר מהרגליים. רק כפות הרגליים צריכות להיות בתמונה. עולים על הבהונות או על העקבים, והקרש על המסך זז איתכם.</p>
   <button id="begin">מתחילים</button>
 </div>
 <div id="scene"></div>
@@ -30,6 +30,8 @@
 <div id="state">מחפש אותך…</div>
 <div id="deg"></div>
 <div id="tip"></div>
+<button id="flip" style="position:fixed;top:12px;left:calc(12px + min(34vw,260px) + 10px);z-index:4;background:rgba(0,0,0,.45);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:10px;font:700 15px system-ui;padding:8px 12px;cursor:pointer">↔ הפוך</button>
+<div id="sockTip" style="position:fixed;top:calc(12px + min(34vw,260px)*4/3 + 8px);left:12px;width:min(34vw,260px);font-size:13px;opacity:.85;z-index:3">גרביים בולטות? לחצו על הגרב בתמונה</div>
 <button id="go">לגלוש בקולרסקי ←</button>
 
 <script type="module">
@@ -63,48 +65,57 @@ addEventListener('resize',()=>{R.setSize(innerWidth,innerHeight);C.aspect=innerW
 
 // ---------- pose ----------
 const P={edge:0,raw:null,base:null,samples:[],seen:0,knee:180,lastTip:0};
-function computeFromWorld(Wl){
-  const v=i=>new THREE.Vector3(Wl[i].x,Wl[i].y,Wl[i].z);
-  const mid=(a,b)=>v(a).add(v(b)).multiplyScalar(.5);
-  const hip=mid(23,24),sho=mid(11,12),ank=mid(27,28);
-  // vertical: world y, sign so the hips are above the ankles
-  const up=new THREE.Vector3(0,Math.sign(hip.y-ank.y)||1,0);
-  // toe direction: heel -> toe, flattened to the floor
-  const toe=v(31).sub(v(29)).add(v(32).sub(v(30)));toe.addScaledVector(up,-toe.dot(up));
-  if(toe.lengthSq()<1e-6)return null;toe.normalize();
-  const core=hip.clone().lerp(sho,.5),d=core.clone().sub(ank);
-  const h=Math.max(.2,d.dot(up)),lean=Math.atan2(d.dot(toe),h)*180/Math.PI;
-  // foot pitch: heel higher than toes = toe edge
-  const pitch=(hI,tI)=>{const f=v(tI).sub(v(hI)),len=Math.max(.05,Math.hypot(f.dot(toe),0)+.0001);return Math.atan2(-f.dot(up),Math.abs(f.dot(toe))+.02)*180/Math.PI};
-  const fp=(pitch(29,31)+pitch(30,32))/2;
-  const ang=(a,b,c)=>{const x=v(a).sub(v(b)),y=v(c).sub(v(b));return x.angleTo(y)*180/Math.PI};
-  P.knee=(ang(23,25,27)+ang(24,26,28))/2;
-  return lean*1.6+fp*.8;
-}
+let flip=1;try{flip=+localStorage.getItem('kol-flip')||1}catch(e){}
+$('flip').onclick=()=>{flip=-flip;try{localStorage.setItem('kol-flip',flip)}catch(e){};P.base=null;P.samples=[];P.raw=null};
+// --- feet from the pose model (image points, camera at floor level from the side) ---
+function feetFromPose(L,Wd,Ht){const ok=i=>(L[i].visibility??1)>.3;
+  const one=(h,t)=>{if(!ok(h)||!ok(t))return null;const dx=(L[t].x-L[h].x)*Wd,dy=(L[t].y-L[h].y)*Ht;if(Math.hypot(dx,dy)<8)return null;
+    return {pitch:Math.atan2(dy,Math.abs(dx))*180/Math.PI,dir:Math.sign(dx)}};
+  const f=[one(29,31),one(30,32)].filter(Boolean);if(!f.length)return null;
+  const dir=Math.sign(f.reduce((a,x)=>a+x.dir,0))||1;
+  return {raw:f.reduce((a,x)=>a+x.pitch,0)/f.length,dir}}
+// --- bright sock colour tracking (tap the sock to pick its colour) ---
+const sock={on:false,h:0,cv:document.createElement('canvas')};sock.cv.width=160;sock.cv.height=120;const sx=sock.cv.getContext('2d',{willReadFrequently:true});
+const toHSV=(r,g,b)=>{r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m;let h=0;if(d){h=M===r?((g-b)/d)%6:M===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,M?d/M:0,M]};
+$('cam').addEventListener('click',ev=>{const v=$('v');if(v.readyState<2)return;const rc=$('cam').getBoundingClientRect();
+  const u=1-(ev.clientX-rc.left)/rc.width,w=(ev.clientY-rc.top)/rc.height; // preview is mirrored
+  sx.drawImage(v,0,0,160,120);const d=sx.getImageData(Math.max(0,Math.min(159,Math.round(u*160))-2),Math.max(0,Math.min(119,Math.round(w*120))-2),5,5).data;
+  let R2=0,G=0,B=0;for(let i=0;i<d.length;i+=4){R2+=d[i];G+=d[i+1];B+=d[i+2]}const n=d.length/4,[h,sat]=toHSV(R2/n,G/n,B/n);
+  if(sat<.3){$('sockTip').textContent='הצבע לא בולט מספיק. נסו גרב צבעונית יותר';return}
+  sock.on=true;sock.h=h;P.base=null;P.samples=[];P.raw=null;$('sockTip').textContent='עוקב אחרי הגרביים ✓ (לחיצה על הגרב שוב כדי לבחור מחדש)'});
+function feetFromSock(v){sx.drawImage(v,0,0,160,120);const d=sx.getImageData(0,0,160,120).data;let n=0,mx=0,my=0,xx=0,yy=0,xy=0;
+  for(let y=0;y<120;y++)for(let x=0;x<160;x++){const i=(y*160+x)*4,[h,sa,va]=toHSV(d[i],d[i+1],d[i+2]);const dh=Math.min(Math.abs(h-sock.h),360-Math.abs(h-sock.h));
+    if(dh<16&&sa>.35&&va>.2){n++;mx+=x;my+=y;xx+=x*x;yy+=y*y;xy+=x*y}}
+  if(n<40)return null;mx/=n;my/=n;const a=xx/n-mx*mx,c=yy/n-my*my,b=xy/n-mx*my;
+  // main axis of the sock blob: the foot's angle in the picture
+  let ang=.5*Math.atan2(2*b,a-c)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+  return {raw:ang,box:[mx,my,n]}}
 function update(raw){
-  P.raw=P.raw==null?raw:P.raw*.65+raw*.35;
-  if(P.base==null){P.samples.push(P.raw);if(P.samples.length>=25){const s=[...P.samples].sort((a,b)=>a-b);P.base=s[s.length>>1]}return}
-  let e=P.raw-P.base;
-  // slow, silent re-centring while standing near flat
-  if(Math.abs(e)<5)P.base+=(P.raw-P.base)*.004;
+  P.raw=P.raw==null?raw:P.raw*.6+raw*.4;
+  if(P.base==null){P.samples.push(P.raw);if(P.samples.length>=15){const q=[...P.samples].sort((a,b)=>a-b);P.base=q[q.length>>1]}return}
+  let e=(P.raw-P.base)*1.4*flip;
+  if(Math.abs(e)<4)P.base+=(P.raw-P.base)*.004;
   P.edge=Math.max(-35,Math.min(35,e));
 }
 async function start(){
   $('start').style.display='none';
   try{
+    const v=$('v');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});await v.play();
     const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-    const lm=await V.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:1});
-    const v=$('v');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:960},height:{ideal:720}},audio:false});await v.play();
+    const lm=await V.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.3,minPosePresenceConfidence:.3,minTrackingConfidence:.3});
     const cv=$('c'),cx=cv.getContext('2d');let lastT=-1;
     (function loop(){requestAnimationFrame(loop);if(v.readyState<2||v.currentTime===lastT)return;lastT=v.currentTime;
-      const r=lm.detectForVideo(v,performance.now());cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);
-      const L2=r.landmarks&&r.landmarks[0],Wl=r.worldLandmarks&&r.worldLandmarks[0];
-      if(!L2||!Wl||(L2[27].visibility??1)<.4||(L2[28].visibility??1)<.4){P.seen=0;return}
-      const raw=computeFromWorld(Wl);if(raw==null)return;update(raw);P.seen=performance.now();
-      cx.lineWidth=5;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
-      [[11,23],[12,24],[23,25],[25,27],[24,26],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32],[11,12],[23,24]].forEach(([a,b])=>{cx.beginPath();cx.moveTo(L2[a].x*cv.width,L2[a].y*cv.height);cx.lineTo(L2[b].x*cv.width,L2[b].y*cv.height);cx.stroke()});
-      [29,30,31,32].forEach(i=>{cx.beginPath();cx.arc(L2[i].x*cv.width,L2[i].y*cv.height,7,0,7);cx.fill()});
+      cv.width=v.videoWidth;cv.height=v.videoHeight;cx.clearRect(0,0,cv.width,cv.height);
+      let res=null;
+      if(sock.on){res=feetFromSock(v);if(res){const k=cv.width/160;cx.strokeStyle='#37d67a';cx.lineWidth=6;cx.beginPath();cx.arc(res.box[0]*k,res.box[1]*k,Math.sqrt(res.box[2])*k*.6,0,7);cx.stroke()}}
+      else{const r=lm.detectForVideo(v,performance.now()),L2=r.landmarks&&r.landmarks[0];
+        if(L2){res=feetFromPose(L2,cv.width,cv.height);
+          cx.lineWidth=6;cx.strokeStyle='#37d67a';cx.fillStyle='#fff';
+          [[25,27],[26,28],[27,29],[29,31],[27,31],[28,30],[30,32],[28,32]].forEach(([a,b])=>{if((L2[a].visibility??1)<.2||(L2[b].visibility??1)<.2)return;cx.beginPath();cx.moveTo(L2[a].x*cv.width,L2[a].y*cv.height);cx.lineTo(L2[b].x*cv.width,L2[b].y*cv.height);cx.stroke()});
+          [29,30,31,32].forEach(i=>{if((L2[i].visibility??1)<.2)return;cx.beginPath();cx.arc(L2[i].x*cv.width,L2[i].y*cv.height,9,0,7);cx.fill()})}}
+      if(!res){P.seen=0;return}
+      update(res.raw);P.seen=performance.now();P.knee=150;
     })();
   }catch(e){console.log(e);$('state').textContent='אין מצלמה';$('tip').textContent='צריך לאשר גישה למצלמה, ולפתוח את הדף בכתובת https';}
 }
@@ -119,11 +130,11 @@ let tilt=0,last=performance.now(),seenOnce=false;
   pivot.rotation.x=tilt*Math.PI/180; // + toe edge lifts the heel side, board digs on the toe side (toward viewer)
   const a=Math.abs(tilt);toeEdge.material.emissiveIntensity=tilt>4?Math.min(1.2,a/15):0;heelEdge.material.emissiveIntensity=tilt<-4?Math.min(1.2,a/15):0;
   pivot.position.y=.06+Math.sin(a*Math.PI/180)*W/2;
-  if(!visible){$('state').textContent=P.seen&&P.base==null?'עומדים רגע ישר…':'מחפש אותך…';$('deg').textContent='כל הגוף בתמונה, כולל כפות הרגליים';$('tip').textContent='';}
+  if(!visible){$('state').textContent=P.seen&&P.base==null?'עומדים רגע ישר…':'מחפש אותך…';$('deg').textContent='כפות הרגליים בתמונה, מהצד';$('tip').textContent='';}
   else{ if(!seenOnce){seenOnce=true;$('go').style.display='block'}
     $('state').textContent=tilt>6?'בהונות':tilt<-6?'עקבים':'שטוח';$('state').style.color=tilt>6?'#16a34a':tilt<-6?'#ea580c':'#1d3557';
     $('deg').textContent=Math.round(Math.abs(tilt))+'°';$('deg').style.color='#1d3557';
-    if(P.knee>168){$('tip').textContent='תכופפו ברכיים';$('tip').style.color='#b91c1c'}else if(a>28){$('tip').textContent='יותר מדי, תחזרו קצת למרכז';$('tip').style.color='#b91c1c'}else{$('tip').textContent='';}
+    if(a>28){$('tip').textContent='יותר מדי, תחזרו קצת למרכז';$('tip').style.color='#b91c1c'}else{$('tip').textContent='';}
   }
   // spray
   const pos=spG.attributes.position.array;
