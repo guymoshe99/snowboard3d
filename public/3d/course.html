@@ -15,7 +15,11 @@
   .btn{background:#37d67a;color:#062;border:0;border-radius:999px;font:900 22px system-ui;padding:14px 38px;cursor:pointer}
   .btn2{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:12px;font:600 14px system-ui;padding:6px 14px;cursor:pointer}
   #cam{position:fixed;top:10px;left:10px;width:min(26vw,190px);aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#000;border:2px solid rgba(255,255,255,.35);z-index:5}
-  #cam.big{width:min(40vw,320px);border-color:#37d67a}
+  #calbg{position:fixed;inset:0;z-index:4;background:linear-gradient(#0d1b2a,#1d3557);display:none}
+  body.calmode #calbg{display:block}
+  body.calmode #hud,body.calmode #xs,body.calmode #stars,body.calmode #again,body.calmode #skip,body.calmode #flip,body.calmode #kb{display:none!important}
+  body.calmode #cam{width:min(30vw,360px);border:3px solid #37d67a;top:16px;left:16px}
+  #ready{position:fixed;inset:0;z-index:18;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;background:linear-gradient(#0d1b2a,#1d3557);padding:20px}
   #cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
   #seen{position:fixed;top:10px;right:10px;z-index:6;font:800 15px system-ui;padding:7px 13px;border-radius:999px;background:#b91c1c}
   #coach{position:fixed;left:50%;transform:translateX(-50%);top:30px;width:min(560px,60vw);z-index:6;padding:12px 16px;text-align:center}
@@ -42,13 +46,15 @@
 </div>
 <div id="scene"></div>
 <div id="flash"></div>
+<div id="calbg"></div>
+<div id="ready"><div style="font-size:64px">✅</div><h1 id="readyT" style="margin:0;font-size:clamp(28px,5vw,44px)">מכוילים ומוכנים</h1><p id="readyS" style="margin:0;font-size:18px;opacity:.9"></p><button id="readyGo" class="btn">נכנסים לקורס</button><button id="readyRe" class="btn2">כיול מחדש</button></div>
 <div id="kolChecks" class="glass" style="position:fixed;right:10px;top:150px;z-index:7;padding:10px 14px;font:600 15px/1.8 system-ui;display:none"></div>
 <div id="kolReport" class="glass" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw);z-index:15;padding:16px 18px;display:none;text-align:right"></div>
 <canvas id="kolGraph" width="360" height="140" style="position:fixed;left:10px;top:280px;width:min(36vw,300px);z-index:6;border-radius:10px;display:none"></canvas>
 <div id="cam"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
 <div id="seen">לא רואה רגליים</div>
 <div id="kb"></div>
-<div id="camerr" style="display:none;position:fixed;inset:0;z-index:30;background:rgba(10,20,35,.88);align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;padding:24px;color:#fff;font-size:20px;line-height:1.5"><div id="camerrT"></div><div id="camerrB" style="display:none;gap:10px"><button id="camRetry" class="btn" style="font-size:18px;padding:10px 24px">נסה שוב</button><button id="camKeys" class="btn2">המשך עם מקלדת</button></div></div>
+<div id="camerr" style="display:none;position:fixed;inset:0;z-index:30;background:rgba(10,20,35,.88);align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;padding:24px;color:#fff;font-size:20px;line-height:1.5"><div id="camerrT"></div><div id="camerrB" style="display:none;gap:10px"><button id="camRetry" class="btn" style="font-size:18px;padding:10px 24px">נסה שוב</button><button id="camKeys" class="btn2">חזרה לתפריט</button></div></div>
 <div id="hud" class="glass">
   <div>קדמית: <b id="hF">–</b></div><div>אחורית: <b id="hB">–</b></div><div>מהירות: <b id="hS">0</b> קמ"ש</div>
 </div>
@@ -74,6 +80,7 @@
 <script type="module">
 import * as THREE from 'three';
 const $=id=>document.getElementById(id);
+const PRE={on:false};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),D2R=Math.PI/180;
 
 // ================= voice =================
@@ -479,7 +486,7 @@ function drawXS(e,sp){const w=320,h=200;xg.clearRect(0,0,w,h);xg.fillStyle='#fff
 // ================= frame =================
 const S2={rate:0,prev:0};
 let last=performance.now();
-function frame(){requestAnimationFrame(frame);$('cam').classList.toggle('big',!!CAL.on);const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+function frame(){requestAnimationFrame(frame);document.body.classList.toggle('calmode',!!CAL.on||PRE.on);const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
   const ok=readInput(dt);S2.rate=S2.rate*.7+((IN.e-S2.prev)/Math.max(dt,1e-3))*.3;S2.prev=IN.e;
   const ph=physics(dt);snowSound(ph.speed,ph.scrape);coachTick(dt,ph);
   // place board on the slope
@@ -522,18 +529,25 @@ function camFail(e){console.log(e);const k=String(e&&e.message||e);let t;
   else if(k.startsWith('NET:')||k.startsWith('MODEL:'))t='המצלמה עובדת, אבל הדפדפן חסם את הורדת זיהוי הרגליים מכל השרתים. צלמו לי את המסך הזה (כולל השורה הקטנה למטה) ולחצו "נסה שוב".';
   else t='בעיה בהפעלת המצלמה: '+k.replace(/</g,'');
   camMsg('📷 '+t+'<div style="font-size:12px;opacity:.6;margin-top:6px;direction:ltr">'+k.replace(/</g,'').slice(0,220)+'</div>',1)}
+function firstLesson(){const f=LESSONS.findIndex(l=>!(PROG[l.id]&&PROG[l.id].done));return f<0?0:f}
+function enterCourse(){PRE.on=false;$('ready').style.display='none';CO.state='between';CO.pause=1;CO.after=()=>startLesson(firstLesson())}
+function calStage(){PRE.on=true;CO.state='cal';CO.after=null;$('ready').style.display='none';const pc=prof().cal;
+  if(pc){CALD=JSON.parse(JSON.stringify(pc));startCal(calDone,true)}else startCal(calDone,false)}
+function calDone(){PRE.on=true;CO.state='cal';const L=LESSONS[firstLesson()];
+  $('readyT').textContent=(PNAME?PNAME+', ':'')+'הרגליים מכוילות';$('readyS').textContent='הבא בתור: שיעור '+(firstLesson()+1)+' · '+L.name;$('ready').style.display='flex'}
+$('readyGo').onclick=enterCourse;$('readyRe').onclick=()=>{CALD=null;if(prof())prof().cal=null;saveProfiles();calStage()};
 function go(mode){$('start').style.display='none';audioOn();preload();listenOn();
-  if(mode==='keys'){IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · ← → קצה עדין · Shift = יותר · A משחרר קדמית · D משחרר אחורית'}
-  else cameraOn().catch(camFail);
-  say('c_welcome',{force:true});const first=LESSONS.findIndex(l=>!(PROG[l.id]&&PROG[l.id].done));
-  const begin=()=>{CO.state='between';CO.pause=2;CO.after=()=>startLesson(first<0?0:first)};
-  CO.state='between';CO.pause=9;const afterCam=()=>{if($('camerr').style.display==='flex'){CO.pause=1;CO.state='between';CO.after=afterCam;return}if(IN.mode==='cam'){const pc=prof().cal;if(pc){CALD=JSON.parse(JSON.stringify(pc));startCal(begin,true)}else startCal(begin,false)}else begin()};CO.after=afterCam;show('ברוכים הבאים! המדריך כאן איתכם','')}
+  if(mode==='keys'){IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · ← → קצה עדין · Shift = יותר · A משחרר קדמית · D משחרר אחורית';
+    say('c_welcome',{force:true});show('ברוכים הבאים! המדריך כאן איתכם','');CO.state='between';CO.pause=6;CO.after=()=>startLesson(firstLesson());return}
+  // camera: calibration stage first, course only after it passes
+  PRE.on=true;CO.state='cal';CO.after=null;show('מדליקים את המצלמה…','כיול רגליים');say('c_welcome',{force:true});
+  cameraOn().then(calStage).catch(camFail)}
 function drawProfiles(){$('plist').innerHTML=Object.keys(PROFILES).map(n=>`<button class="btn2 pb" data-n="${n.replace(/"/g,'')}" style="font-size:17px;padding:8px 16px;${n===PNAME?'background:#37d67a;color:#062;border-color:#37d67a':''}">${n.replace(/</g,'')}${PROFILES[n].cal?' ✓':''}</button>`).join('')||'<span style="opacity:.7">עוד אין משתמשים. הוסיפו שם.</span>';
   document.querySelectorAll('.pb').forEach(b=>b.onclick=()=>{PNAME=b.dataset.n;saveProfiles();PROG=prof().prog||{};drawProfiles();drawMap()})}
 $('padd').onclick=()=>{const n=$('pnew').value.trim().slice(0,24);if(!n)return;if(!PROFILES[n])PROFILES[n]={cal:null,prog:{}};PNAME=n;saveProfiles();$('pnew').value='';PROG=prof().prog;drawProfiles();drawMap()};
 if(PNAME&&!PROFILES[PNAME])PNAME=null;drawProfiles();drawMap();
-$('camRetry').onclick=()=>{camMsg('מנסה שוב…',0);cameraOn().catch(camFail)};
-$('camKeys').onclick=()=>{camMsg('',0);IN.mode='keys';$('cam').style.display='none';$('kb').innerHTML='↑ בהונות · ↓ עקבים · A/D משחררים רגל'};
+$('camRetry').onclick=()=>{camMsg('מנסה שוב…',0);cameraOn().then(()=>{if(PRE.on&&!CAL.on)calStage()}).catch(camFail)};
+$('camKeys').onclick=()=>{try{save()}catch(e){}location.reload()};
 $('gbtn').onclick=()=>{DBG.on=!DBG.on};
 $('begin').onclick=()=>{if(!PNAME){$('pnew').focus();$('pnew').placeholder='קודם בוחרים או מוסיפים שם';return}go('cam')};$('keys').onclick=()=>go('keys');
 </script>
